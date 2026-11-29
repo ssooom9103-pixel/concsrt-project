@@ -582,6 +582,9 @@ if (SHOW_BAND_DUMMY) {
   }
 }
 
+/* 확장 기능(별도 파일)이 끼어들 자리: 충돌 / 행동 버튼 / 폰 화면 */
+const EXT = { blockers: [], actions: [], onView: {} };
+
 /* ============ 8. 충돌 / 높이 ============ */
 /* ---- 티켓 부스 / 게이트 위치 (충돌 계산에도 같이 씀) ---- */
 const BOOTHS = [                                   /* 두 부스가 나란히 붙어 있고, 출입구가 향하는 방향(+z)을 봄 */
@@ -609,6 +612,7 @@ function blocked(x, z) {
   const th = Math.atan2(x, z);
   if (Math.abs(r - R_WALL - 0.2) < 0.7 && Math.abs(th) >= GATE) return true;
   if (inPlatform(x, z, 0.8)) return true;
+  for (const f of EXT.blockers) { try { if (f(x, z)) return true; } catch (e) {} }
   if (z < -36 && Math.abs(x) < 30) return true;
   /* 출입구 문 (티켓 확인 전에는 닫힘) */
   if (!gatePass && Math.abs(x) < DOOR_HW + 0.2 && z > DOOR_Z - 0.6 && z < DOOR_Z + 0.6) return true;
@@ -1198,6 +1202,8 @@ function showView(v) {
   PH.chat.style.display = v === "chat" ? "flex" : "none";
   PH.ticket.style.display = v === "ticket" ? "flex" : "none";
   PH.me.style.display = v === "me" ? "flex" : "none";
+  PH.gb.style.display = v === "gb" ? "flex" : "none";
+  if (EXT.onView[v]) { try { EXT.onView[v](); } catch (e) { console.log("폰 화면 오류", e); } }
   if (v === "ticket") { tkOpen = null; renderTickets(); }
   if (v === "me") renderMe();
   if (v === "chat") { chatUnread = 0; setBadge(); renderChat(); }
@@ -1384,7 +1390,7 @@ function buildPhone() {
 
   /* 홈 화면 */
   const home = mk("div", "flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:14px 10px;padding:22px 16px;background:linear-gradient(160deg,#cfe3ff,#f3e6ff);");
-  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", "me"]];
+  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["📝", "방명록", "gb"], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", "me"]];
   apps.forEach(([ic, nm, go]) => {
     const a = mk("button", "width:60px;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:5px;");
     a.type = "button";
@@ -1432,6 +1438,8 @@ function buildPhone() {
   screen.appendChild(tview);
   const mview = buildMeView();
   screen.appendChild(mview);
+  const gbview = mk("div", "flex:1;display:none;flex-direction:column;min-height:0;");
+  screen.appendChild(gbview);
 
   /* 아래 홈 바 */
   const homeBar = mk("div", "flex:none;height:20px;display:flex;align-items:center;justify-content:center;background:#fff;");
@@ -1442,7 +1450,7 @@ function buildPhone() {
 
   body.appendChild(screen); panel.appendChild(body);
   document.body.appendChild(panel);
-  Object.assign(PH, { panel, home, chat, list, input, count, ticket: tview, tlist, me: mview });
+  Object.assign(PH, { panel, home, chat, list, input, count, ticket: tview, tlist, me: mview, gb: gbview });
   btn.addEventListener("click", () => { phoneOpen ? closePhone() : openPhone(); });
 
   /* 들어가 있을 때만 버튼 보이기 */
@@ -1778,6 +1786,9 @@ setInterval(() => {
       }
     }
   }
+  if (!fn && inGame && !phoneOpen) {
+    for (const f of EXT.actions) { try { const r = f(); if (r) { label = r.label; fn = r.fn; break; } } catch (e) {} }
+  }
   actFn = fn;
   actBtn.style.display = fn ? "block" : "none";
   if (fn) actBtn.textContent = label;
@@ -1967,3 +1978,14 @@ function animate() {
   renderer.render(scene, camera);
 }
 animate();
+
+/* ============ 13. 확장 기능 불러오기 (파일 하나 = 기능 하나) ============ */
+const EXT_CTX = {
+  THREE, scene, db, ROOM, EXT, PH, toast, me, ready,
+  serverNow, hasBad, LINK_RE, cleanName, cleanMsg, bindWarn,
+  getMyId: () => myId, getMyName: () => myName, getInGame: () => inGame,
+  getPhoneView: () => phoneView, showView, openPhone, closePhone,
+};
+for (const f of ["./guestbook.js"]) {
+  import(f + "?t=" + Date.now()).then((m) => m.init(EXT_CTX)).catch((e) => console.log("확장 기능 오류", f, e));
+}
