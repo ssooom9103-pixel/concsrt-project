@@ -754,6 +754,21 @@ const tidyNick = (v) => Array.from(String(v || "").replace(/[\u0000-\u001f\u007f
 /* 남이 보낸 닉네임/메시지가 규칙에 어긋나면 가려서 보여줘요 */
 const cleanName = (n) => { const v = tidyNick(n); return (!v || hasBad(v) || RES_N.some((w) => normText(v).includes(w))) ? "관객" : v; };
 const cleanMsg = (m) => hasBad(m) ? "(부적절한 표현이 가려졌어요)" : m;
+/* 입력칸 글자를 쓰는 동안 규칙에 어긋나면 빨간색으로 바꿔요 */
+function bindWarn(inp, problemFn) {
+  if (!inp) return;
+  const upd = () => {
+    let bad = false;
+    try { bad = !!problemFn(inp.value || ""); } catch (e) {}
+    inp.style.color = bad ? "#e5232d" : "";
+    inp.style.fontWeight = bad ? "700" : "";
+  };
+  inp.addEventListener("input", upd);
+  upd();
+}
+const nickWarn = (v) => v.trim() && nickProblem(tidyNick(v));
+const chatWarn = (v) => hasBad(v) || LINK_RE.test(v);
+try { bindWarn($("nick"), nickWarn); } catch (e) {}
 const CHAT_TTL = 24 * 3600 * 1000;                              /* 24시간 지난 메시지는 안 보여주고 서버에서도 지움 */
 setInterval(() => { if (inGame) cleanupOldChat(); }, 20 * 60 * 1000);
 async function cleanupOldChat() {
@@ -1059,7 +1074,7 @@ function buildMeView() {
     if (pb) { toast(pb); return; }
     myName = nm; sendState(true); renderMe(); toast("닉네임을 바꿨어요 (이미 받은 티켓은 그대로예요)");
   });
-  ME.nick = nr.inp; nb.appendChild(nr.row); body.appendChild(nb);
+  ME.nick = nr.inp; bindWarn(ME.nick, nickWarn); nb.appendChild(nr.row); body.appendChild(nb);
 
   /* 상태 메시지 */
   const sb = meRow("상태 메시지");
@@ -1181,6 +1196,7 @@ function buildPhone() {
   const bar = mk("div", "flex:none;display:flex;gap:6px;padding:8px 10px;background:#fff;border-top:1px solid #dde;");
   const input = mk("input", "flex:1;min-width:0;border:1px solid #ccd;border-radius:16px;padding:8px 12px;font-size:16px;outline:none;");
   input.type = "text"; input.maxLength = 100; input.placeholder = "메시지 입력";
+  bindWarn(input, chatWarn);
   input.setAttribute("enterkeyhint", "send");
   input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); sendChat(); } });
   const send = mk("button", "flex:none;border:0;border-radius:16px;background:#4d96ff;color:#fff;font:700 14px sans-serif;padding:0 14px;", "전송");
