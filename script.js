@@ -1269,8 +1269,8 @@ function giveTicket(type) {
 }
 const TK_FRONT_IMG = "./ticket_front.png";                      /* 티켓 앞면 그림 (GitHub에 이 이름으로 올리면 자동 적용) */
 const WEEKDAY = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
-function ticketCard(d, type, t, isToday) {
-  const W = 230, H = Math.round(W * 86 / 54);                    /* 실물 티켓 비율 */
+function ticketCard(d, type, t, isToday, W = 230) {
+  const H = Math.round(W * 86 / 54);                    /* 실물 티켓 비율 */
   const wrap = mk("div", `width:${W}px;height:${H}px;margin:14px auto;perspective:900px;cursor:pointer;${isToday ? "" : "opacity:.6;"}`);
   const inner = mk("div", "position:relative;width:100%;height:100%;transition:transform .6s;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;");
   const faceCss = "position:absolute;inset:0;border-radius:15px;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 3px 10px rgba(0,0,0,.25);";
@@ -1354,13 +1354,108 @@ function renderTickets() {
   if (!total) PH.tlist.appendChild(mk("div", "font:13px sans-serif;color:#889;text-align:center;padding:30px 10px;", "받은 티켓이 없어요. 티켓 부스에서 받아 보세요."));
   else if (!shown.length) PH.tlist.appendChild(mk("div", "font:13px sans-serif;color:#889;text-align:center;padding:30px 10px;", `${TYPE_NAME[tkFilter]} 티켓이 없어요.`));
 }
-function checkTicket() {
-  const t = loadTickets()[todayKey()] || {};
-  const type = t.standing ? "standing" : t.seat ? "seat" : null;
-  if (!type) { toast("오늘 사용할 티켓이 없어요. 티켓 부스에서 받아 주세요"); return; }
-  gatePass = true; passType = type;
-  toast(`✅ 티켓 확인 완료! (${TYPE_NAME[type]}) 들어가세요`);
+/* ---- 티켓 확인 창: 큰 확인기에 카드를 끌어다 대면 초록불 ---- */
+let tkCheckBusy = false;
+function readerSVG() {
+  return `<svg viewBox="0 0 300 300" width="260" height="260" style="position:absolute;left:0;top:0;">
+<rect x="60" y="30" width="180" height="250" rx="22" fill="#3b4048"/>
+<rect x="72" y="42" width="156" height="226" rx="16" fill="#2a2e34"/>
+<rect id="rdScr" x="86" y="56" width="128" height="62" rx="9" fill="#2b3a55"/>
+<text id="rdTxt" x="150" y="94" font-size="14" font-weight="700" fill="#fff" text-anchor="middle" font-family="sans-serif">티켓을 대 주세요</text>
+<rect x="104" y="136" width="92" height="92" rx="14" fill="#1d2025" stroke="#4b515b" stroke-width="3"/>
+<g fill="none" stroke="#8a93a2" stroke-width="3.5" stroke-linecap="round"><path d="M132 166 Q150 152 168 166"/><path d="M124 178 Q150 156 176 178"/><circle cx="150" cy="190" r="4" fill="#8a93a2"/></g>
+<rect id="rdLed" x="86" y="242" width="128" height="14" rx="7" fill="#4d96ff"/>
+</svg>`;
 }
+function openTicketCheck() {
+  if (tkCheckBusy) return;
+  const t = loadTickets()[todayKey()] || {};
+  const types = ["standing", "seat"].filter((k) => t[k]);
+  if (!types.length) { toast("오늘 사용할 티켓이 없어요. 티켓 부스에서 받아 주세요"); return; }
+  tkCheckBusy = true;
+  let cur = types[0];
+  const ov = mk("div", "position:fixed;inset:0;z-index:300;background:rgba(0,0,0,.45);-webkit-backdrop-filter:blur(6px);backdrop-filter:blur(6px);display:flex;align-items:center;justify-content:center;");
+  const dlg = mk("div", "width:min(92vw,330px);max-height:96vh;overflow:hidden;background:#fff;border-radius:18px;padding:14px 16px 14px;box-shadow:0 10px 30px rgba(0,0,0,.4);font-family:sans-serif;");
+  ov.appendChild(dlg);
+  const close = () => { ov.remove(); tkCheckBusy = false; };
+  const head = mk("div", "display:flex;align-items:center;justify-content:space-between;margin-bottom:4px;");
+  head.appendChild(mk("div", "font:700 17px sans-serif;color:#222;", "티켓 확인"));
+  const x = mk("button", "border:0;background:none;font:400 26px sans-serif;color:#555;padding:0 4px;line-height:1;", "×");
+  x.type = "button"; x.addEventListener("click", close); head.appendChild(x);
+  dlg.appendChild(head);
+  const tabs = mk("div", "display:flex;gap:6px;justify-content:center;margin:2px 0 6px;");
+  dlg.appendChild(tabs);
+  const SW = 260, SH = 384;
+  const sc = Math.min(1, Math.max(0.55, (innerHeight - 190) / SH));          /* 화면이 낮으면 줄여서 보여줌 */
+  const holder = mk("div", `position:relative;width:${SW * sc}px;height:${SH * sc}px;margin:0 auto;`);
+  const stage = mk("div", `position:absolute;left:0;top:0;width:${SW}px;height:${SH}px;transform:scale(${sc});transform-origin:0 0;touch-action:none;`);
+  holder.appendChild(stage); dlg.appendChild(holder);
+  stage.innerHTML = readerSVG();
+  const led = stage.querySelector("#rdLed"), scr = stage.querySelector("#rdScr"), txt = stage.querySelector("#rdTxt");
+  const msg = mk("div", "font:14px sans-serif;color:#333;text-align:center;line-height:1.5;margin-top:6px;min-height:44px;", "카드를 끌어서 기계에 대 주세요");
+  dlg.appendChild(msg);
+  const okBtn = mk("button", "display:none;width:100%;border:0;border-radius:10px;padding:12px 0;font:600 14px sans-serif;margin-top:6px;background:#222;color:#fff;", "확인");
+  okBtn.type = "button"; okBtn.addEventListener("click", close); dlg.appendChild(okBtn);
+
+  /* 끌 수 있는 카드 (앞면 그림) */
+  const CW = 70, CH = 110, HOME = { x: 95, y: 270 }, SENSOR = { x: 130, y: 158 };   /* 센서 중심 */
+  const cardEl = mk("div", `position:absolute;left:${HOME.x}px;top:${HOME.y}px;width:${CW}px;height:${CH}px;border-radius:9px;overflow:hidden;background:linear-gradient(160deg,#2b1f4a,#5a3a8a 55%,#a24a8f);box-shadow:0 5px 10px rgba(0,0,0,.35);border:2px solid #fff;box-sizing:border-box;touch-action:none;cursor:grab;transition:left .25s,top .25s;color:#ddd;font:700 10px sans-serif;display:flex;align-items:center;justify-content:center;`, "LUCY");
+  const img = document.createElement("img");
+  img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;pointer-events:none;";
+  img.onerror = () => img.remove(); img.src = TK_FRONT_IMG; cardEl.appendChild(img);
+  stage.appendChild(cardEl);
+  let drag = null, done = false;
+  const near = (cx, cy) => Math.hypot(cx - SENSOR.x, cy - SENSOR.y) < 52;
+  const success = () => {
+    done = true;
+    cardEl.style.left = (SENSOR.x - CW / 2) + "px"; cardEl.style.top = (SENSOR.y - CH / 2 + 4) + "px"; cardEl.style.cursor = "default";
+    led.setAttribute("fill", "#39d98a"); scr.setAttribute("fill", "#1f8f5f"); txt.textContent = "확인 완료";
+    gatePass = true; passType = cur;                               /* 인증 완료 → 문이 열려요 */
+    tabs.style.visibility = "hidden";
+    setTimeout(() => {
+      msg.innerHTML = "";
+      msg.appendChild(mk("div", "width:30px;height:30px;border-radius:50%;background:#2a8f8a;color:#fff;font:700 18px/30px sans-serif;margin:0 auto 4px;", "✓"));
+      msg.appendChild(mk("div", "", "티켓이 인증되었습니다."));
+      msg.appendChild(mk("div", "", "문이 열렸어요. 입장하세요!"));
+      okBtn.style.display = "block";
+    }, 600);
+  };
+  cardEl.addEventListener("pointerdown", (e) => {
+    if (done) return;
+    drag = { id: e.pointerId, sx: e.clientX, sy: e.clientY, ox: parseFloat(cardEl.style.left), oy: parseFloat(cardEl.style.top) };
+    cardEl.style.transition = "none"; cardEl.style.cursor = "grabbing";
+    try { cardEl.setPointerCapture(e.pointerId); } catch (err) {}
+    e.preventDefault();
+  });
+  cardEl.addEventListener("pointermove", (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    const nx = Math.max(-10, Math.min(SW - CW + 10, drag.ox + (e.clientX - drag.sx) / sc));
+    const ny = Math.max(0, Math.min(SH - CH + 6, drag.oy + (e.clientY - drag.sy) / sc));
+    cardEl.style.left = nx + "px"; cardEl.style.top = ny + "px";
+    if (near(nx + CW / 2, ny + CH / 2)) { drag = null; success(); }
+  });
+  const release = (e) => {
+    if (!drag || e.pointerId !== drag.id) return;
+    drag = null; cardEl.style.transition = "left .25s,top .25s"; cardEl.style.cursor = "grab";
+    cardEl.style.left = HOME.x + "px"; cardEl.style.top = HOME.y + "px";
+  };
+  cardEl.addEventListener("pointerup", release); cardEl.addEventListener("pointercancel", release);
+
+  /* 티켓이 두 개면 종류 고르기 */
+  const drawTabs = () => {
+    tabs.textContent = "";
+    if (types.length < 2) return;
+    for (const k of types) {
+      const on = k === cur;
+      const b = mk("button", `border:0;border-radius:14px;padding:6px 14px;font:700 12px sans-serif;background:${on ? "#4d96ff" : "#e6e9f0"};color:${on ? "#fff" : "#556"};`, TYPE_NAME[k] + " 티켓");
+      b.type = "button"; b.addEventListener("click", () => { if (!done) { cur = k; drawTabs(); } });
+      tabs.appendChild(b);
+    }
+  };
+  drawTabs();
+  document.body.appendChild(ov);
+}
+const checkTicket = openTicketCheck;
 
 /* ---- 3D: 부스 / 확인기 / 경비 / 문 ---- */
 const tkMat = (c) => new THREE.MeshBasicMaterial({ color: c });
