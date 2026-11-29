@@ -3,7 +3,7 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getDatabase, ref, set, onValue, onDisconnect, remove,
-  runTransaction, serverTimestamp
+  runTransaction, serverTimestamp, push, query, limitToLast, onChildAdded
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 /* ============ 1. 설정 ============ */
@@ -815,6 +815,209 @@ function buildCustomUI() {
   enterBtn.parentNode.insertBefore(panel, enterBtn);
 }
 try { buildCustomUI(); } catch (e) { console.log("꾸미기 UI 오류", e); }
+
+/* ============ 10.7 폰 + 채팅 ============ */
+const CHAT_MAX = 60;
+const chatRef = ref(db, `rooms/${ROOM}/chat`);
+const chatLog = [];
+let chatUnread = 0, phoneOpen = false, phoneView = "home", lastChatSend = 0;
+const PH = {};
+const mk = (tag, css, text) => {
+  const e = document.createElement(tag);
+  if (css) e.style.cssText = css;
+  if (text !== undefined) e.textContent = text;
+  return e;
+};
+const hhmm = (t) => { try { return new Date(t).toLocaleTimeString("ko-KR", { hour: "2-digit", minute: "2-digit", hour12: false }); } catch (e) { return ""; } };
+
+/* 아바타 머리 위 말풍선 */
+function showBubble(group, text) {
+  if (!group) return;
+  if (group.userData.bubble) {
+    const o = group.userData.bubble;
+    group.remove(o); o.material.map.dispose(); o.material.dispose();
+  }
+  const t = text.length > 40 ? text.slice(0, 40) + "…" : text;
+  const c = document.createElement("canvas"); c.width = 512; c.height = 128;
+  const x = c.getContext("2d");
+  x.fillStyle = "rgba(255,255,255,0.96)";
+  x.beginPath(); if (x.roundRect) x.roundRect(6, 6, 500, 94, 34); else x.rect(6, 6, 500, 94); x.fill();
+  x.beginPath(); x.moveTo(236, 98); x.lineTo(256, 124); x.lineTo(276, 98); x.closePath(); x.fill();
+  x.fillStyle = "#222"; x.font = "bold 36px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.fillText(t, 256, 54, 470);
+  const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthTest: false }));
+  sp.scale.set(4.2, 1.05, 1); sp.position.y = 3.35; sp.renderOrder = 10;
+  group.add(sp); group.userData.bubble = sp;
+  setTimeout(() => {
+    if (group.userData.bubble === sp) { group.remove(sp); sp.material.map.dispose(); sp.material.dispose(); group.userData.bubble = null; }
+  }, 6000);
+}
+
+/* 화면 왼쪽 아래에 잠깐 뜨는 채팅 */
+function feedLine(msg) {
+  if (!PH.feed) return;
+  const l = mk("div", "background:rgba(0,0,0,.5);color:#fff;font:600 13px sans-serif;padding:5px 10px;border-radius:12px;max-width:62vw;word-break:break-all;transition:opacity .6s;");
+  const n = mk("span", "color:#ffd93d;margin-right:6px;", msg.n);
+  l.appendChild(n); l.appendChild(document.createTextNode(msg.m));
+  PH.feed.appendChild(l);
+  while (PH.feed.children.length > 4) PH.feed.removeChild(PH.feed.firstChild);
+  setTimeout(() => { l.style.opacity = "0"; setTimeout(() => l.remove(), 700); }, 7000);
+}
+
+function chatRow(msg) {
+  const mine = msg.u === myId;
+  const row = mk("div", `display:flex;flex-direction:column;align-items:${mine ? "flex-end" : "flex-start"};margin:6px 0;`);
+  if (!mine) row.appendChild(mk("div", "font:600 11px sans-serif;color:#667;margin:0 6px 2px;", msg.n));
+  const line = mk("div", `display:flex;align-items:flex-end;gap:5px;flex-direction:${mine ? "row-reverse" : "row"};`);
+  line.appendChild(mk("div", `background:${mine ? "#4d96ff" : "#fff"};color:${mine ? "#fff" : "#222"};font:500 14px sans-serif;padding:7px 11px;border-radius:16px;max-width:170px;word-break:break-all;box-shadow:0 1px 2px rgba(0,0,0,.12);`, msg.m));
+  line.appendChild(mk("div", "font:10px sans-serif;color:#99a;", hhmm(msg.t)));
+  row.appendChild(line);
+  return row;
+}
+function renderChat() {
+  if (!PH.list) return;
+  PH.list.textContent = "";
+  chatLog.forEach((m) => PH.list.appendChild(chatRow(m)));
+  PH.list.scrollTop = PH.list.scrollHeight;
+  PH.count.textContent = `접속 ${Object.keys(lastPlayers).length}명`;
+}
+function setBadge() {
+  PH.badge.style.display = chatUnread > 0 && !phoneOpen ? "block" : "none";
+  PH.badge.textContent = chatUnread > 9 ? "9+" : String(chatUnread);
+}
+function showView(v) {
+  phoneView = v;
+  PH.home.style.display = v === "home" ? "flex" : "none";
+  PH.chat.style.display = v === "chat" ? "flex" : "none";
+  if (v === "chat") { chatUnread = 0; setBadge(); renderChat(); }
+}
+function openPhone() { phoneOpen = true; PH.panel.style.display = "block"; chatUnread = 0; setBadge(); showView(phoneView); }
+function closePhone() { phoneOpen = false; PH.panel.style.display = "none"; try { PH.input.blur(); } catch (e) {} setBadge(); }
+
+async function sendChat() {
+  const text = (PH.input.value || "").trim().slice(0, 100);
+  if (!text || !inGame || !myId) return;
+  const n = Date.now();
+  if (n - lastChatSend < 1000) { toast("조금 천천히 보내 주세요"); return; }
+  lastChatSend = n;
+  PH.input.value = "";
+  try {
+    await push(chatRef, { u: myId, n: myName, m: text, t: serverTimestamp() });
+  } catch (e) {
+    console.log("채팅 전송 실패", e);
+    toast("채팅을 보낼 수 없어요 (Firebase 규칙 확인 필요)");
+  }
+}
+
+function onChat(msg) {
+  const fresh = serverNow() - msg.t < 10000;
+  if (phoneOpen && phoneView === "chat") {
+    PH.list.appendChild(chatRow(msg));
+    while (PH.list.children.length > CHAT_MAX) PH.list.removeChild(PH.list.firstChild);
+    PH.list.scrollTop = PH.list.scrollHeight;
+  } else if (inGame && fresh && msg.u !== myId) {
+    chatUnread++; setBadge();
+  }
+  if (inGame && fresh) {
+    feedLine(msg);
+    const g = msg.u === myId ? avatar.g : (remotes[msg.u] && remotes[msg.u].g);
+    showBubble(g, msg.m);
+  }
+}
+
+function buildPhone() {
+  /* 버튼 */
+  const btn = mk("button", "position:fixed;left:14px;top:118px;width:48px;height:48px;border-radius:15px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:24px;z-index:40;display:none;", "📱");
+  btn.type = "button";
+  const badge = mk("span", "position:absolute;right:-5px;top:-5px;min-width:20px;height:20px;line-height:20px;border-radius:10px;background:#ff4d4d;color:#fff;font:700 11px sans-serif;text-align:center;display:none;", "0");
+  btn.appendChild(badge);
+  document.body.appendChild(btn);
+  PH.btn = btn; PH.badge = badge;
+
+  /* 화면 왼쪽 아래 채팅 피드 */
+  PH.feed = mk("div", "position:fixed;left:12px;bottom:250px;z-index:30;display:flex;flex-direction:column;gap:4px;pointer-events:none;");
+  document.body.appendChild(PH.feed);
+
+  /* 폰 본체 */
+  const panel = mk("div", "position:fixed;left:50%;bottom:14px;transform:translateX(-50%);width:min(88vw,300px);height:min(68vh,560px);z-index:50;display:none;");
+  const body = mk("div", "width:100%;height:100%;box-sizing:border-box;background:#14161a;border-radius:38px;padding:10px;box-shadow:0 8px 30px rgba(0,0,0,.55);border:2px solid #2b2f36;");
+  const screen = mk("div", "width:100%;height:100%;background:#eef1f6;border-radius:29px;overflow:hidden;display:flex;flex-direction:column;position:relative;");
+
+  const status = mk("div", "flex:none;height:30px;display:flex;align-items:center;justify-content:space-between;padding:0 18px;font:700 12px sans-serif;color:#222;position:relative;");
+  const clock = mk("span", "", "");
+  const notch = mk("div", "position:absolute;left:50%;top:7px;transform:translateX(-50%);width:62px;height:16px;border-radius:9px;background:#14161a;");
+  const closeBtn = mk("button", "border:0;background:none;font:700 15px sans-serif;color:#222;padding:0;", "✕");
+  closeBtn.type = "button"; closeBtn.addEventListener("click", closePhone);
+  status.appendChild(clock); status.appendChild(notch); status.appendChild(closeBtn);
+  screen.appendChild(status);
+  setInterval(() => { clock.textContent = hhmm(Date.now()); }, 1000);
+  clock.textContent = hhmm(Date.now());
+
+  /* 홈 화면 */
+  const home = mk("div", "flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:14px 10px;padding:22px 16px;background:linear-gradient(160deg,#cfe3ff,#f3e6ff);");
+  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", ""], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", ""]];
+  apps.forEach(([ic, nm, go]) => {
+    const a = mk("button", "width:60px;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:5px;");
+    a.type = "button";
+    a.appendChild(mk("div", `width:54px;height:54px;border-radius:15px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.18);font-size:28px;line-height:54px;text-align:center;${go ? "" : "opacity:.55;"}`, ic));
+    a.appendChild(mk("div", "font:600 11px sans-serif;color:#223;", nm));
+    a.addEventListener("click", () => { if (go) showView(go); else toast(nm + " 기능은 준비 중이에요"); });
+    home.appendChild(a);
+  });
+  screen.appendChild(home);
+
+  /* 채팅 앱 */
+  const chat = mk("div", "flex:1;display:none;flex-direction:column;min-height:0;");
+  const head = mk("div", "flex:none;display:flex;align-items:center;gap:6px;padding:6px 12px;background:#fff;border-bottom:1px solid #dde;");
+  const back = mk("button", "border:0;background:none;font:700 20px sans-serif;color:#4d96ff;padding:0 6px 0 0;", "‹");
+  back.type = "button"; back.addEventListener("click", () => showView("home"));
+  head.appendChild(back);
+  head.appendChild(mk("div", "font:700 14px sans-serif;color:#222;flex:1;", "공연장 채팅"));
+  const count = mk("div", "font:600 11px sans-serif;color:#889;", "접속 0명");
+  head.appendChild(count);
+  chat.appendChild(head);
+  const list = mk("div", "flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 10px;min-height:0;");
+  chat.appendChild(list);
+  const bar = mk("div", "flex:none;display:flex;gap:6px;padding:8px 10px;background:#fff;border-top:1px solid #dde;");
+  const input = mk("input", "flex:1;min-width:0;border:1px solid #ccd;border-radius:16px;padding:8px 12px;font-size:16px;outline:none;");
+  input.type = "text"; input.maxLength = 100; input.placeholder = "메시지 입력";
+  input.setAttribute("enterkeyhint", "send");
+  input.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); sendChat(); } });
+  const send = mk("button", "flex:none;border:0;border-radius:16px;background:#4d96ff;color:#fff;font:700 14px sans-serif;padding:0 14px;", "전송");
+  send.type = "button"; send.addEventListener("click", sendChat);
+  bar.appendChild(input); bar.appendChild(send);
+  chat.appendChild(bar);
+  screen.appendChild(chat);
+
+  /* 아래 홈 바 */
+  const homeBar = mk("div", "flex:none;height:20px;display:flex;align-items:center;justify-content:center;background:#fff;");
+  const pill = mk("button", "width:90px;height:5px;border-radius:3px;border:0;background:#333;padding:0;");
+  pill.type = "button"; pill.addEventListener("click", () => showView("home"));
+  homeBar.appendChild(pill);
+  screen.appendChild(homeBar);
+
+  body.appendChild(screen); panel.appendChild(body);
+  document.body.appendChild(panel);
+  Object.assign(PH, { panel, home, chat, list, input, count });
+  btn.addEventListener("click", () => { phoneOpen ? closePhone() : openPhone(); });
+
+  /* 들어가 있을 때만 버튼 보이기 */
+  setInterval(() => {
+    btn.style.display = inGame ? "block" : "none";
+    if (!inGame) { if (phoneOpen) closePhone(); PH.feed.textContent = ""; chatUnread = 0; setBadge(); }
+  }, 400);
+}
+try { buildPhone(); } catch (e) { console.log("폰 UI 오류", e); }
+ready.then(() => {
+  onChildAdded(query(chatRef, limitToLast(CHAT_MAX)), (snap) => {
+    const v = snap.val();
+    if (!v || typeof v.m !== "string") return;
+    const msg = { k: snap.key, u: v.u, n: String(v.n || "관객").slice(0, 12), m: v.m.slice(0, 100), t: v.t || serverNow() };
+    chatLog.push(msg);
+    if (chatLog.length > CHAT_MAX) chatLog.shift();
+    try { onChat(msg); } catch (e) { console.log("채팅 표시 오류", e); }
+  }, (err) => { console.log("채팅 읽기 실패", err); });
+}).catch(() => {});
 
 /* ============ 11. 입장 / 나가기 ============ */
 let entering = false;
