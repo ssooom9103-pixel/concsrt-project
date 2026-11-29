@@ -137,24 +137,24 @@ export function buildExterior(THREE, scene, P) {
     const gw = 2 * R_WALL * Math.sin(GATE) + 0.4;
     const gz = Math.sqrt(R_WALL * R_WALL - (gw / 2) * (gw / 2));
     box(scene, 0, 13, gz, gw, 14, 1.6, 0x232a33);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(gw - 1, 1.4), basic({
-      map: canvasTex(1024, 128, (g, w, h) => {
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(gw - 1, 0.9), basic({
+      map: canvasTex(1024, 72, (g, w, h) => {
         g.fillStyle = "#232a33"; g.fillRect(0, 0, w, h);
-        g.fillStyle = "#f2efe6"; g.font = "bold 64px sans-serif";
+        g.fillStyle = "#f2efe6"; g.font = "bold 46px sans-serif";
         g.textAlign = "center"; g.textBaseline = "middle";
         g.fillText("2-1 GATE  ·  출입구", w / 2, h / 2 + 3);
       })
     }));
-    sign.position.set(0, 7.9, gz + 0.85); scene.add(sign);
+    sign.position.set(0, 6.5, gz + 0.85); scene.add(sign);
     box(scene, 0, 5.6, R_WALL + 3.2, 18, 0.35, 5.5, 0xe3d7bc);          // 캐노피
     box(scene, -8.5, 2.8, R_WALL + 5.5, 0.5, 5.6, 0.5, 0xf1eee6);       // 기둥
     box(scene, 8.5, 2.8, R_WALL + 5.5, 0.5, 5.6, 0.5, 0xf1eee6);
     solids.push({ x: -8.5, z: R_WALL + 5.5, r: 0.6 }, { x: 8.5, z: R_WALL + 5.5, r: 0.6 });
   });
 
-  /* ---------- 건물 앞 큰 삼각형들 (지붕선에 붙은 톱니 모양) ---------- */
+  /* ---------- 건물 앞 큰 삼각형들 (지붕선에서 땅까지 내려오는 톱니 모양) ---------- */
   step("삼각형", () => {
-    const TOP = WALL_H + 3, BOT = 8, DT = 0.4;
+    const TOP = WALL_H + 3, BOT = 0, DT = 0.4, PH = 0.03;             // BOT=0: 아래 꼭짓점이 땅에 닿음
     const rAt = (y) => R_WALL + 1.0 + 0.2 * y;                         // 위로 갈수록 앞으로 튀어나옴
     const Pt = (th, y) => [rAt(y) * Math.sin(th), y, rAt(y) * Math.cos(th)];
     const white = basic({ color: 0xf4f4f0 });
@@ -178,14 +178,20 @@ export function buildExterior(THREE, scene, P) {
     const perfMat = basic({ map: perf, side: THREE.DoubleSide });
     const imgMat = slotMat("triangle");
     for (let i = -4; i <= 4; i++) {
-      const a = (i - 0.5) * DT, b = (i + 0.5) * DT;
-      const v = [Pt(a, TOP), Pt(b, TOP), Pt(b, BOT)];                   // 위왼쪽, 위오른쪽, 아래오른쪽
+      const a = (i - 0.5) * DT + PH, b = (i + 0.5) * DT + PH;
+      const v = [Pt(a, TOP), Pt(b, TOP), Pt(b, BOT)];                   // 위왼쪽, 위오른쪽, 아래오른쪽(땅)
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(v.flat()), 3));
       geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0]), 2));
       scene.add(new THREE.Mesh(geo, i === 0 ? imgMat : perfMat));
       beam(v[0], v[1], 0.4); beam(v[1], v[2], 0.4); beam(v[2], v[0], 0.4);
-      beam(Pt(b, 14), [(R_WALL + 11) * Math.sin(b), 0, (R_WALL + 11) * Math.cos(b)], 0.35);   // 바닥으로 내려오는 받침
+      /* 땅에 닿는 곳의 흰 받침 */
+      const foot = box(scene, v[2][0], 0.5, v[2][2], 1.8, 1.0, 1.8, 0xf4f4f0); foot.rotation.y = b;
+      solids.push({ x: v[2][0], z: v[2][2], r: 1.2 });
+      /* 세로 변 중간에서 바깥 바닥으로 내려오는 받침 기둥 */
+      const gx = (R_WALL + 10) * Math.sin(b), gz2 = (R_WALL + 10) * Math.cos(b);
+      beam(Pt(b, 13), [gx, 0, gz2], 0.35);
+      solids.push({ x: gx, z: gz2, r: 0.8 });
     }
   });
 
@@ -324,7 +330,7 @@ export function buildExterior(THREE, scene, P) {
     });
   });
 
-  /* ---------- 통과 못 하게 막기 (나무, 기둥, 포토존, 초승달) ---------- */
+  /* ---------- 통과 못 하게 막기 (나무, 기둥, 삼각형 받침, 포토존, 초승달) ---------- */
   const PR = 0.5;   // 캐릭터 크기
   let warned = false;
   const tick = () => {
