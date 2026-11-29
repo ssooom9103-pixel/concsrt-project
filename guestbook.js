@@ -17,7 +17,7 @@ const MAX_LEN = 100;
 const MAX_SAVES = 6;                       /* 하루 저장 가능 횟수 (처음 쓰기 1 + 수정 5) */
 const TTL = 30 * 24 * 3600 * 1000;         /* 30일 */
 const KST = 9 * 3600 * 1000;
-const BOARD = { x: -5, z: 94, w: 5.6, h: 3.2 };   /* 방명록 판 위치 (스폰 바로 앞 왼쪽, +z 쪽을 바라봄) */
+const BOARD = { x: -14, z: 102, w: 5.6, h: 3.2 };   /* 방명록 판 위치: 스폰 옆으로 14m, 공연장에서 더 먼 쪽. 판 앞면은 +x(스폰 쪽 길)를 봐요 → 공연장 쪽에서는 옆면만 보여서 시야를 안 가려요 */
 
 export function init(ctx) {
   const { THREE, scene, db, ROOM, EXT, PH, toast } = ctx;
@@ -116,6 +116,7 @@ export function init(ctx) {
   {
     const g = new THREE.Group();
     g.position.set(BOARD.x, 0, BOARD.z);
+    g.rotation.y = Math.PI / 2;                                 /* 90도 돌려서 앞면이 +x 쪽 */
     const wood = new THREE.MeshLambertMaterial({ color: 0x7a5a36 });
     for (const sx of [-1, 1]) {
       const post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 3.4, 0.22), wood);
@@ -129,9 +130,9 @@ export function init(ctx) {
     drawBoard();
   }
   /* 판에 부딪히지 않게 + 가까이 가면 '글쓰기' 버튼 */
-  EXT.blockers.push((x, z) => Math.abs(x - BOARD.x) < BOARD.w / 2 + 0.3 && Math.abs(z - BOARD.z) < 0.5);
+  EXT.blockers.push((x, z) => Math.abs(x - BOARD.x) < 0.5 && Math.abs(z - BOARD.z) < BOARD.w / 2 + 0.3);
   EXT.actions.push(() => {
-    const dd = Math.hypot(ctx.me.x - BOARD.x, ctx.me.z - (BOARD.z + 2.6));
+    const dd = Math.hypot(ctx.me.x - (BOARD.x + 2.6), ctx.me.z - BOARD.z);
     return dd < 3.6 ? { label: "📝 방명록 쓰기", fn: openWrite } : null;
   });
 
