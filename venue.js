@@ -80,7 +80,7 @@ export function buildExterior(THREE, scene, P) {
 
   /* ---------- 바닥: 잔디 + 큰 사각 벽돌 광장 + 건물 앞 회색 콘크리트 ---------- */
   step("바닥", () => {
-    const grass = new THREE.Mesh(new THREE.CircleGeometry(380, 64), basic({ color: 0xb7c98c }));
+    const grass = new THREE.Mesh(new THREE.RingGeometry(R_WALL - 0.1, 380, 96), basic({ color: 0xb7c98c }));
     grass.rotation.x = -Math.PI / 2; grass.position.y = -0.03; scene.add(grass);
 
     const pave = canvasTex(512, 512, (g, w, h) => {
@@ -104,7 +104,7 @@ export function buildExterior(THREE, scene, P) {
       }
     }, [23, 23]);
     pave.center.set(0.5, 0.5); pave.rotation = Math.PI / 4;
-    const plaza = new THREE.Mesh(new THREE.CircleGeometry(PLAZA_R, 64), basic({ map: pave }));
+    const plaza = new THREE.Mesh(new THREE.RingGeometry(R_WALL - 0.1, PLAZA_R, 96), basic({ map: pave }));
     plaza.rotation.x = -Math.PI / 2; plaza.position.y = -0.015; scene.add(plaza);
 
     const conc = new THREE.Mesh(new THREE.RingGeometry(R_WALL + 0.3, CONC_R, 96), basic({ color: 0xbebdb8 }));
