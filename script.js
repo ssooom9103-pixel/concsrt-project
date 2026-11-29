@@ -636,6 +636,192 @@ function heightAt(x, z) {
   return 0;
 }
 
+/* ============ 10.4 색상 선택기 (격자 / 색상환 / HEX / 최근) ============ */
+const HEX_RE = /^#[0-9a-f]{6}$/i;
+const okHex = (s, d) => (typeof s === "string" && HEX_RE.test(s) ? s.toLowerCase() : d);
+const hsv2hex = (h, s, v) => {
+  const f = (n) => { const k = (n + h / 60) % 6; return v - v * s * Math.max(0, Math.min(k, 4 - k, 1)); };
+  return "#" + [f(5), f(3), f(1)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+};
+const hex2hsv = (hex) => {
+  const r = parseInt(hex.slice(1, 3), 16) / 255, g = parseInt(hex.slice(3, 5), 16) / 255, b = parseInt(hex.slice(5, 7), 16) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  let h = 0;
+  if (d) { if (mx === r) h = ((g - b) / d + 6) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; }
+  return { h, s: mx ? d / mx : 0, v: mx };
+};
+const parseHex = (t) => {
+  let s = String(t || "").trim().replace(/^#/, "").toLowerCase();
+  if (/^[0-9a-f]{3}$/.test(s)) s = s.split("").map((c) => c + c).join("");
+  return /^[0-9a-f]{6}$/.test(s) ? "#" + s : null;
+};
+const RECENT_KEY = "colorRecent_v1";
+const getRecent = () => { try { const a = JSON.parse(localStorage.getItem(RECENT_KEY) || "[]"); return Array.isArray(a) ? a.map((x) => okHex(x)).filter(Boolean).slice(0, 12) : []; } catch (e) { return []; } };
+const pushRecent = (c) => { try { localStorage.setItem(RECENT_KEY, JSON.stringify([c, ...getRecent().filter((x) => x !== c)].slice(0, 12))); } catch (e) {} };
+
+/* title: 창 제목, start: 시작 색, onLive(hex): 고르는 동안 바로 미리보기 */
+function openColorPicker(title, start, onLive) {
+  const first = okHex(start, "#ffffff");
+  let cur = first, hsv = hex2hsv(first), tab = "grid";
+  const ov = document.createElement("div");
+  ov.style.cssText = "position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-family:sans-serif;touch-action:none;";
+  const box = document.createElement("div");
+  box.style.cssText = "width:min(340px,92vw);max-height:94vh;overflow:auto;background:#1c1c1e;color:#fff;border-radius:22px;padding:16px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.6);";
+  ov.appendChild(box);
+  const el = (tag, css, text) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; };
+  box.appendChild(el("div", "text-align:center;font:700 16px sans-serif;margin-bottom:10px;", title));
+  const tabs = el("div", "display:flex;background:#3a3a3c;border-radius:14px;padding:3px;margin-bottom:12px;");
+  box.appendChild(tabs);
+  const body = el("div", "display:flex;justify-content:center;min-height:240px;align-items:center;");
+  box.appendChild(body);
+  const foot = el("div", "display:flex;align-items:center;gap:10px;margin-top:12px;");
+  box.appendChild(foot);
+  const sw = el("div", "width:38px;height:38px;border-radius:50%;border:3px solid #fff;flex:none;");
+  const hexIn = el("input", "flex:1;min-width:0;height:38px;border-radius:19px;border:0;background:#3a3a3c;color:#fff;font:700 15px sans-serif;text-align:center;text-transform:uppercase;");
+  hexIn.type = "text"; hexIn.maxLength = 7; hexIn.setAttribute("autocapitalize", "off"); hexIn.setAttribute("autocomplete", "off"); hexIn.spellcheck = false;
+  foot.appendChild(sw); foot.appendChild(el("span", "font:700 13px sans-serif;opacity:.8;", "HEX")); foot.appendChild(hexIn);
+  const btns = el("div", "display:flex;gap:8px;margin-top:12px;");
+  const bCancel = el("button", "flex:1;height:40px;border:0;border-radius:14px;background:#3a3a3c;color:#fff;font:700 14px sans-serif;", "취소");
+  const bOk = el("button", "flex:1;height:40px;border:0;border-radius:14px;background:#4d96ff;color:#fff;font:700 14px sans-serif;", "확인");
+  bCancel.type = bOk.type = "button";
+  btns.appendChild(bCancel); btns.appendChild(bOk); box.appendChild(btns);
+
+  let liveRaf = 0;
+  const live = () => { if (liveRaf) return; liveRaf = requestAnimationFrame(() => { liveRaf = 0; try { onLive(cur); } catch (e) {} }); };
+  const setColor = (hex, keepHsv, fromHexInput) => {
+    cur = hex; if (!keepHsv) hsv = hex2hsv(hex);
+    sw.style.background = cur;
+    if (!fromHexInput) hexIn.value = cur.slice(1).toUpperCase();
+    live();
+  };
+  hexIn.addEventListener("input", () => { const p = parseHex(hexIn.value); if (p) { setColor(p, false, true); if (tab === "wheel") drawWheel(); } });
+
+  const drag = (node, fn) => {
+    let id = null;
+    node.style.touchAction = "none";
+    node.addEventListener("pointerdown", (e) => { id = e.pointerId; try { node.setPointerCapture(id); } catch (x) {} fn(e); e.preventDefault(); });
+    node.addEventListener("pointermove", (e) => { if (e.pointerId === id) fn(e); });
+    const end = (e) => { if (e.pointerId === id) id = null; };
+    node.addEventListener("pointerup", end); node.addEventListener("pointercancel", end);
+  };
+
+  /* --- 격자 --- */
+  const GCOLS = 12, GROWS = 10;
+  const gridColor = (c, r) => {
+    const L = 0.16 + (r / (GROWS - 1)) * 0.76;               /* 위=어둡게 → 아래=밝게 */
+    if (c === 0) { const g = Math.round((0.06 + (r / (GROWS - 1)) * 0.92) * 255); return "#" + [g, g, g].map((x) => x.toString(16).padStart(2, "0")).join(""); }
+    const h = ((c - 1) / (GCOLS - 1)) * 330;
+    const s = 0.95, l = L;
+    const a = s * Math.min(l, 1 - l);
+    const f = (n) => { const k = (n + h / 30) % 12; return l - a * Math.max(-1, Math.min(k - 3, 9 - k, 1)); };
+    return "#" + [f(0), f(8), f(4)].map((x) => Math.round(x * 255).toString(16).padStart(2, "0")).join("");
+  };
+  const showGrid = () => {
+    const g = el("div", `display:grid;grid-template-columns:repeat(${GCOLS},1fr);gap:0;width:100%;border-radius:16px;overflow:hidden;`);
+    for (let r = 0; r < GROWS; r++) for (let c = 0; c < GCOLS; c++) {
+      const col = gridColor(c, r);
+      const b = el("button", `aspect-ratio:1/1;border:0;padding:0;background:${col};`);
+      b.type = "button";
+      b.addEventListener("click", () => setColor(col));
+      g.appendChild(b);
+    }
+    body.appendChild(g);
+  };
+
+  /* --- 색상환 --- */
+  let wheelCv = null, wheelCtx = null;
+  const W = 240, RO = 116, RI = 92, RD = 74;                 /* 바깥 반지름 / 고리 안쪽 / 안쪽 원 */
+  function drawWheel() {
+    const ctx = wheelCtx; ctx.clearRect(0, 0, W, W);
+    const cx = W / 2, cy = W / 2;
+    /* 색상 고리 */
+    for (let a = 0; a < 360; a += 1.5) {
+      ctx.beginPath(); ctx.moveTo(cx, cy);
+      ctx.arc(cx, cy, RO, (a - 90 - 1) * Math.PI / 180, (a - 90 + 1.8) * Math.PI / 180);
+      ctx.closePath(); ctx.fillStyle = hsv2hex(a, 1, 1); ctx.fill();
+    }
+    ctx.globalCompositeOperation = "destination-out";
+    ctx.beginPath(); ctx.arc(cx, cy, RI, 0, 7); ctx.fill();
+    ctx.globalCompositeOperation = "source-over";
+    /* 안쪽 원: 가로=채도, 세로=밝기 */
+    const img = ctx.createImageData(W, W);
+    const base = hsv.h;
+    for (let y = 0; y < W; y++) for (let x = 0; x < W; x++) {
+      const dx = x - cx, dy = y - cy;
+      if (dx * dx + dy * dy > RD * RD) continue;
+      const s = (dx + RD) / (2 * RD), v = 1 - (dy + RD) / (2 * RD);
+      const hx = hsv2hex(base, s, v);
+      const i = (y * W + x) * 4;
+      img.data[i] = parseInt(hx.slice(1, 3), 16); img.data[i + 1] = parseInt(hx.slice(3, 5), 16); img.data[i + 2] = parseInt(hx.slice(5, 7), 16); img.data[i + 3] = 255;
+    }
+    const tmp = document.createElement("canvas"); tmp.width = tmp.height = W;
+    tmp.getContext("2d").putImageData(img, 0, 0);
+    ctx.drawImage(tmp, 0, 0);
+    /* 손잡이 */
+    const ha = (hsv.h - 90) * Math.PI / 180, hr = (RO + RI) / 2;
+    const hx = cx + Math.cos(ha) * hr, hy = cy + Math.sin(ha) * hr;
+    ctx.beginPath(); ctx.arc(hx, hy, 11, 0, 7); ctx.fillStyle = hsv2hex(hsv.h, 1, 1); ctx.fill(); ctx.lineWidth = 4; ctx.strokeStyle = "#fff"; ctx.stroke();
+    const sx = cx + (hsv.s * 2 - 1) * RD, sy = cy + ((1 - hsv.v) * 2 - 1) * RD;
+    const k = Math.hypot(sx - cx, sy - cy), kk = k > RD ? RD / k : 1;
+    ctx.beginPath(); ctx.arc(cx + (sx - cx) * kk, cy + (sy - cy) * kk, 10, 0, 7); ctx.lineWidth = 3; ctx.strokeStyle = "#fff"; ctx.stroke();
+    ctx.beginPath(); ctx.arc(cx + (sx - cx) * kk, cy + (sy - cy) * kk, 11.5, 0, 7); ctx.lineWidth = 1.5; ctx.strokeStyle = "rgba(0,0,0,.5)"; ctx.stroke();
+  }
+  const showWheel = () => {
+    wheelCv = document.createElement("canvas"); wheelCv.width = wheelCv.height = W;
+    wheelCv.style.cssText = `width:${W}px;height:${W}px;max-width:100%;`;
+    wheelCtx = wheelCv.getContext("2d");
+    let mode = null;                                          /* "ring" | "disc" */
+    drag(wheelCv, (e) => {
+      const r = wheelCv.getBoundingClientRect();
+      const x = (e.clientX - r.left) * (W / r.width) - W / 2, y = (e.clientY - r.top) * (W / r.height) - W / 2;
+      const d = Math.hypot(x, y);
+      if (e.type === "pointerdown") mode = d >= RI - 6 ? "ring" : "disc";
+      if (mode === "ring") {
+        hsv.h = (Math.atan2(y, x) * 180 / Math.PI + 90 + 360) % 360;
+      } else {
+        let px = x, py = y; if (d > RD) { px = x / d * RD; py = y / d * RD; }
+        hsv.s = (px + RD) / (2 * RD); hsv.v = 1 - (py + RD) / (2 * RD);
+      }
+      setColor(hsv2hex(hsv.h, hsv.s, hsv.v), true);
+      drawWheel();
+    });
+    body.appendChild(wheelCv); drawWheel();
+  };
+
+  /* --- 최근 --- */
+  const showRecent = () => {
+    const list = getRecent();
+    if (!list.length) { body.appendChild(el("div", "opacity:.6;font:600 14px sans-serif;", "아직 최근에 쓴 색이 없어요")); return; }
+    const g = el("div", "display:grid;grid-template-columns:repeat(4,1fr);gap:12px;width:100%;padding:6px;");
+    list.forEach((col) => {
+      const b = el("button", `aspect-ratio:1/1;border-radius:50%;border:3px solid rgba(255,255,255,.35);background:${col};padding:0;`);
+      b.type = "button"; b.addEventListener("click", () => setColor(col));
+      g.appendChild(b);
+    });
+    body.appendChild(g);
+  };
+
+  const TABS = [["grid", "격자", showGrid], ["wheel", "색상환", showWheel], ["recent", "최근 사용", showRecent]];
+  const tabBtns = [];
+  const render = () => {
+    body.textContent = "";
+    TABS.forEach(([k], i) => { tabBtns[i].style.background = k === tab ? "#636366" : "transparent"; });
+    TABS.find((t) => t[0] === tab)[2]();
+  };
+  TABS.forEach(([k, label]) => {
+    const b = el("button", "flex:1;height:32px;border:0;border-radius:11px;color:#fff;font:700 13px sans-serif;", label);
+    b.type = "button"; b.addEventListener("click", () => { tab = k; render(); });
+    tabs.appendChild(b); tabBtns.push(b);
+  });
+
+  const close = () => { if (liveRaf) cancelAnimationFrame(liveRaf); ov.remove(); };
+  bCancel.addEventListener("click", () => { try { onLive(first); } catch (e) {} close(); });
+  bOk.addEventListener("click", () => { pushRecent(cur); try { onLive(cur, true); } catch (e) {} close(); });
+  ov.addEventListener("pointerdown", (e) => { if (e.target === ov) e.stopPropagation(); });
+  document.body.appendChild(ov);
+  setColor(first, false); render();
+}
+
 /* ============ 9. 플레이어 상태 / 입력 ============ */
 const me = { x: 0, y: 0, z: 100, vy: 0, ry: 0, speed: 0, onGround: true };
 let yaw = 0, pitch = 0, firstPerson = false, running = false;
@@ -648,8 +834,8 @@ const cust = { shirt: "#ffffff", hair: "#4a3426", face: 0, hs: 0, blush: false }
 try {
   const s = JSON.parse(localStorage.getItem("lucyCust2") || "null");
   if (s) {
-    if (SHIRT_COLORS.includes(s.shirt)) cust.shirt = s.shirt;
-    if (HAIR_COLORS.includes(s.hair)) cust.hair = s.hair;
+    cust.shirt = okHex(s.shirt, cust.shirt);
+    cust.hair = okHex(s.hair, cust.hair);
     if (Number.isInteger(s.face) && s.face >= 0 && s.face < FACES.length) cust.face = s.face;
     if (Number.isInteger(s.hs) && s.hs >= 0 && s.hs < HAIRS.length) cust.hs = s.hs;
     cust.blush = !!s.blush;
@@ -786,7 +972,7 @@ let lastPlayers = {};
 const sigOf = (d) => [d.name, d.c, d.hc, d.f, d.b, d.h].join("|");
 function spawnRemote(d) {
   const g = makeAvatar(cleanName(d.name) || "관객", {
-    shirt: hexOf(d.c, "#ffffff"), hair: hexOf(d.hc, "#4a3426"),
+    shirt: hexOf(okHex(d.c, "#ffffff")), hair: hexOf(okHex(d.hc, "#4a3426")),
     face: d.f | 0, blush: !!d.b, hs: d.h | 0
   });
   g.position.set(d.x || 0, d.y || 0, d.z || 0);
@@ -870,7 +1056,7 @@ function buildCustomUI() {
   const hairRow = row("머리");
   const hcRow = row("머리색");
   const shirtRow = row("옷 색");
-  const faceBtns = [], hairBtns = [], hcBtns = [], shirtBtns = [];
+  const faceBtns = [], hairBtns = [], hcBtns = [], shirtBtns = [], customBtns = [];
   const blushBtn = document.createElement("button");
   const OFF = "rgba(255,255,255,.25)";
   const mark = () => {
@@ -878,6 +1064,7 @@ function buildCustomUI() {
     hairBtns.forEach((b, i) => b.style.borderColor = i === cust.hs ? "#fff" : OFF);
     hcBtns.forEach((b, i) => b.style.borderColor = HAIR_COLORS[i] === cust.hair ? "#fff" : OFF);
     shirtBtns.forEach((b, i) => b.style.borderColor = SHIRT_COLORS[i] === cust.shirt ? "#fff" : OFF);
+    customBtns.forEach((o) => { const inList = o.list.includes(cust[o.key]); o.btn.style.borderColor = inList ? OFF : "#fff"; o.btn.title = inList ? "" : cust[o.key]; });
     blushBtn.style.borderColor = cust.blush ? "#fff" : OFF;
     blushBtn.textContent = cust.blush ? "있음" : "없음";
   };
@@ -904,6 +1091,17 @@ function buildCustomUI() {
   });
   sw(hcBtns, HAIR_COLORS, "hair", hcRow);
   sw(shirtBtns, SHIRT_COLORS, "shirt", shirtRow);
+  const customBtn = (list, key, rowEl, title) => {
+    const b = document.createElement("button");
+    b.type = "button"; b.textContent = "🎨 직접";
+    b.style.cssText = "height:26px;padding:0 9px;border-radius:13px;border:3px solid;background:conic-gradient(#f33,#fc3,#3d5,#3cf,#63f,#f3c,#f33);color:#fff;font:800 11px sans-serif;text-shadow:0 0 3px #000,0 0 3px #000;";
+    b.addEventListener("click", () => {
+      openColorPicker(title, cust[key], (hex, done) => { cust[key] = hex; if (done) changed(); else { rebuildPreview(); } });
+    });
+    rowEl.appendChild(b); customBtns.push({ btn: b, list, key });
+  };
+  customBtn(HAIR_COLORS, "hair", hcRow, "머리색");
+  customBtn(SHIRT_COLORS, "shirt", shirtRow, "옷 색");
   mark();
   enterBtn.parentNode.insertBefore(panel, enterBtn);
 }
