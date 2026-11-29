@@ -479,7 +479,16 @@ function makeAvatar(name, o) {
   else if (f === 2) { dot(-EX, EY, 0.06); dot(EX, EY, 0.06); dot(0, 0.06, 0.04); }
   else if (f === 3) { bar(-EX, EY, 0.12); bar(EX, EY, 0.12); bar(0, 0.07, 0.06); }
   else if (f === 4) { dot(-EX, EY, 0.05); dot(EX, EY, 0.05); arc(-0.04, 0.115, 0.04, true); arc(0.04, 0.115, 0.04, true); }
+  else if (f === 6) { bar(0, 0.1, 0.11); }                                    /* 무표정 😐 (일자 입) */
   else { dot(-EX, EY, 0.05); arc(EX, EY - 0.01, 0.055, false); arc(0, 0.13, 0.07, true); }
+  if (o.shades) {                                                              /* 선글라스 */
+    const lensM = mat(0x0c0c10);
+    for (const s of [-1, 1]) {
+      const l = add(new THREE.SphereGeometry(0.1, 12, 8), lensM, s * EX, B.cy + EY, fz(s * EX, EY) - 0.012);
+      l.scale.set(1.25, 0.8, 0.4);
+    }
+    add(new THREE.BoxGeometry(0.14, 0.022, 0.014), lensM, 0, B.cy + EY + 0.02, fz(0, EY + 0.02) - 0.012);
+  }
   if (o.blush) {
     for (const s of [-1, 1]) {
       const b = add(new THREE.SphereGeometry(0.07, 10, 8), blushM, s * 0.34, B.cy + 0.09, fz(s * 0.34, 0.09));
@@ -574,11 +583,10 @@ if (SHOW_BAND_DUMMY) {
 
 /* ============ 8. 충돌 / 높이 ============ */
 /* ---- 티켓 부스 / 게이트 위치 (충돌 계산에도 같이 씀) ---- */
-const BOOTH_TARGET = [0, 95];
-const BOOTHS = [
-  { x: 30, z: 88, type: "standing", name: "스탠딩 티켓 부스", color: 0x5aa9ff },
-  { x: 42, z: 76, type: "seat", name: "지정석 티켓 부스", color: 0xffb84d },
-].map((b) => ({ ...b, rot: Math.atan2(BOOTH_TARGET[0] - b.x, BOOTH_TARGET[1] - b.z) }));
+const BOOTHS = [                                   /* 두 부스가 나란히 붙어 있고, 출입구가 향하는 방향(+z)을 봄 */
+  { x: 24, z: 82, rot: 0, type: "standing", name: "스탠딩 티켓 부스", color: 0x5aa9ff },
+  { x: 28.4, z: 82, rot: 0, type: "seat", name: "지정석 티켓 부스", color: 0xffb84d },
+];
 const DOOR_Z = 62.9, DOOR_HW = 6.4;                                  /* 출입구 문 위치, 반 폭 */
 const MACHINES = [{ x: -3.5, z: 66.5 }, { x: 3.5, z: 66.5 }];        /* 티켓 확인기 */
 const GUARDS = [{ x: -7.5, z: 65.5 }, { x: 7.5, z: 65.5 }];          /* 경비 */
@@ -1114,6 +1122,7 @@ function tkSign(text, sub, w, h, bg) {
   return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t }));
 }
 const staffOpts = { shirt: 0x1d2430, hair: 0x111111, face: 0, blush: false, hs: 0 };
+const guardOpts = { shirt: 0x14161a, hair: 0x111111, face: 6, blush: false, hs: 0, shades: true };
 const tkDoors = [], tkScreens = [];
 function buildTicketArea() {
   for (const b of BOOTHS) {
@@ -1134,7 +1143,7 @@ function buildTicketArea() {
     scene.add(g);
     const staff = makeAvatar("스태프", staffOpts);
     staff.position.set(b.x + Math.sin(b.rot) * -0.2 + 0, 0, b.z + Math.cos(b.rot) * -0.2);
-    staff.rotation.y = b.rot; scene.add(staff);
+    staff.rotation.y = b.rot + Math.PI; scene.add(staff);   /* 부스 앞쪽을 봄 */
   }
   for (const m of MACHINES) {
     const g = new THREE.Group(); g.position.set(m.x, 0, m.z);
@@ -1145,8 +1154,8 @@ function buildTicketArea() {
     scene.add(g);
   }
   for (const gd of GUARDS) {
-    const a = makeAvatar("경비", staffOpts);
-    a.position.set(gd.x, 0, gd.z); a.rotation.y = 0; scene.add(a);
+    const a = makeAvatar("경비", guardOpts);
+    a.position.set(gd.x, 0, gd.z); a.rotation.y = Math.PI; scene.add(a);   /* 광장(+z) 쪽을 봄 */
   }
   /* 문 (왼쪽/오른쪽 미닫이) */
   for (const s of [-1, 1]) {
@@ -1178,9 +1187,11 @@ actBtn.addEventListener("click", () => { if (actFn) actFn(); });
 setInterval(() => {
   let label = "", fn = null;
   if (inGame && !phoneOpen) {
+    let best = 3.2;
     for (const b of BOOTHS) {
       const fx = b.x + Math.sin(b.rot) * 3.2, fz = b.z + Math.cos(b.rot) * 3.2;
-      if (Math.hypot(me.x - fx, me.z - fz) < 3.2) { label = `🎫 ${TYPE_NAME[b.type]} 티켓 받기`; fn = () => giveTicket(b.type); }
+      const dd = Math.hypot(me.x - fx, me.z - fz);
+      if (dd < best) { best = dd; label = `🎫 ${TYPE_NAME[b.type]} 티켓 받기`; fn = () => giveTicket(b.type); }
     }
     if (!fn && !gatePass) {
       for (const m of MACHINES) if (Math.hypot(me.x - m.x, me.z - m.z) < 3.5) { label = "🎫 티켓 확인"; fn = checkTicket; }
