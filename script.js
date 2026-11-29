@@ -1206,6 +1206,18 @@ setInterval(() => {
 }, 200);
 $("exitBtn").addEventListener("click", () => { gatePass = false; passType = null; });
 
+/* 건물 밖에서는 영상 소리 끄기 (벽 안쪽에 들어오면 켬) */
+let lastInside = null;
+setInterval(() => {
+  if (!inGame || !ytReady) { if (!inGame) lastInside = null; return; }
+  const inside = Math.hypot(me.x, me.z) < R_WALL + 0.5 && gatePass;
+  if (inside === lastInside) return;
+  try {
+    if (inside) { yt.unMute(); yt.setVolume(100); } else { yt.mute(); }
+    lastInside = inside;
+  } catch (e) {}
+}, 300);
+
 /* ============ 11. 입장 / 나가기 ============ */
 let entering = false;
 $("enterBtn").addEventListener("click", async () => {
