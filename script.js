@@ -591,7 +591,7 @@ const BOOTHS = [                                   /* 두 부스가 나란히 �
 const DOOR_Z = 62.9, DOOR_HW = 6.4;                                  /* 출입구 문 위치, 반 폭 */
 const MACHINES = [{ x: -3.5, z: 66.5 }, { x: 3.5, z: 66.5 }];        /* 티켓 확인기 */
 const GUARDS = [{ x: -7.5, z: 65.5 }, { x: 7.5, z: 65.5 }];          /* 경비 */
-let gatePass = false, passType = null;
+let gatePass = false, passType = null, gateEntered = false;      /* gateEntered: 티켓 확인 후 실제로 안에 들어갔는지 */
 function inRotBox(x, z, b, hx, hz) {
   const dx = x - b.x, dz = z - b.z, c = Math.cos(b.rot), s = Math.sin(b.rot);
   const lx = dx * c - dz * s, lz = dx * s + dz * c;
@@ -1410,7 +1410,7 @@ function openTicketCheck() {
     done = true;
     cardEl.style.left = (SENSOR.x - CW / 2) + "px"; cardEl.style.top = (SENSOR.y - CH / 2 + 4) + "px"; cardEl.style.cursor = "default";
     led.setAttribute("fill", "#39d98a"); scr.setAttribute("fill", "#1f8f5f"); txt.textContent = "확인 완료";
-    gatePass = true; passType = cur;                               /* 인증 완료 → 문이 열려요 */
+    gatePass = true; passType = cur; gateEntered = false;          /* 인증 완료 → 문이 열려요 */
     tabs.style.visibility = "hidden";
     setTimeout(() => {
       msg.innerHTML = "";
@@ -1524,6 +1524,18 @@ try { buildTicketArea(); } catch (e) { console.log("티켓 구역 오류", e); }
 /* 문 열고 닫기 + 안내 버튼 */
 let doorAmt = 0, lastDoorHint = 0;
 (function doorLoop() {
+  /* 공연장에서 나오면(또는 확인만 하고 멀어지면) 문이 다시 닫혀요 → 다시 티켓 확인 필요 */
+  if (gatePass && inGame) {
+    const rr = Math.hypot(me.x, me.z);
+    if (rr < R_WALL - 1.5) gateEntered = true;
+    else if (gateEntered && rr > R_WALL + 3) {
+      gatePass = false; passType = null; gateEntered = false;
+      toast("공연장 밖으로 나왔어요. 다시 들어가려면 티켓 확인이 필요해요");
+    } else if (!gateEntered && Math.hypot(me.x, me.z - DOOR_Z) > 40) {
+      gatePass = false; passType = null;
+      toast("입장하지 않아서 문이 닫혔어요. 다시 티켓 확인이 필요해요");
+    }
+  }
   const target = gatePass ? 1 : 0;
   doorAmt += (target - doorAmt) * 0.08;
   if (Math.abs(target - doorAmt) < 0.002) doorAmt = target;
@@ -1556,7 +1568,7 @@ setInterval(() => {
   actBtn.style.display = fn ? "block" : "none";
   if (fn) actBtn.textContent = label;
 }, 200);
-$("exitBtn").addEventListener("click", () => { gatePass = false; passType = null; });
+$("exitBtn").addEventListener("click", () => { gatePass = false; passType = null; gateEntered = false; });
 
 /* 건물 밖에서는 영상 소리 끄기 (벽 안쪽에 들어오면 켬) */
 let lastInside = null;
