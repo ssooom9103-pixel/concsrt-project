@@ -1260,10 +1260,44 @@ function giveTicket(type) {
   const all = loadTickets(), d = todayKey();
   all[d] = all[d] || {};
   if (all[d][type]) { toast(`오늘 ${TYPE_NAME[type]} 티켓은 이미 받았어요`); return; }
-  const code = Math.random().toString(36).slice(2, 8).toUpperCase();
-  all[d][type] = { no: (type === "standing" ? "S-" : "R-") + code };
+  const code = Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, "0");
+  all[d][type] = { no: (type === "standing" ? "S-" : "R-") + d.slice(5).replace("-", "") + "-" + code, name: myName || "관객" };   /* 번호: 종류-월일-랜덤4자리 */
   saveTickets(all);
   toast(`🎫 ${TYPE_NAME[type]} 티켓을 받았어요 (${d})`);
+}
+const TK_FRONT_IMG = "./ticket_front.png";                      /* 티켓 앞면 그림 (GitHub에 이 이름으로 올리면 자동 적용) */
+const WEEKDAY = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+function ticketCard(d, type, t, isToday) {
+  const W = 230, H = Math.round(W * 86 / 54);                    /* 실물 티켓 비율 */
+  const wrap = mk("div", `width:${W}px;height:${H}px;margin:14px auto;perspective:900px;cursor:pointer;${isToday ? "" : "opacity:.6;"}`);
+  const inner = mk("div", "position:relative;width:100%;height:100%;transition:transform .6s;transform-style:preserve-3d;-webkit-transform-style:preserve-3d;");
+  const faceCss = "position:absolute;inset:0;border-radius:15px;overflow:hidden;backface-visibility:hidden;-webkit-backface-visibility:hidden;box-shadow:0 3px 10px rgba(0,0,0,.25);";
+  /* 앞면: 내가 그린 그림 (없으면 보라색 바탕) */
+  const front = mk("div", faceCss + "background:linear-gradient(160deg,#2b1f4a,#5a3a8a 55%,#a24a8f);display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.8);font:600 15px sans-serif;text-align:center;line-height:1.5;", "LUCY\nCONCERT");
+  front.style.whiteSpace = "pre-line";
+  const img = document.createElement("img");
+  img.style.cssText = "position:absolute;inset:0;width:100%;height:100%;object-fit:cover;";
+  img.onerror = () => img.remove();
+  img.src = TK_FRONT_IMG;
+  front.appendChild(img);
+  /* 뒷면 */
+  const back = mk("div", faceCss + "background:linear-gradient(180deg,#fff 40%,#e4e2fa);transform:rotateY(180deg);");
+  back.appendChild(mk("div", "height:15%;background:#2a1c2c;color:#fff;display:flex;align-items:center;justify-content:center;font:600 21px serif;letter-spacing:2px;", "TICKET"));
+  const info = mk("div", "padding:16px 18px 0;color:#111;");
+  const wd = WEEKDAY[new Date(d + "T00:00:00Z").getUTCDay()];
+  info.appendChild(mk("div", "font:700 15px sans-serif;line-height:1.5;", TYPE_NAME[type]));
+  info.appendChild(mk("div", "font:700 15px sans-serif;line-height:1.5;", `${d} [${wd}]`));
+  info.appendChild(mk("div", "font:700 15px sans-serif;line-height:1.5;", "KSPO DOME"));
+  info.appendChild(mk("div", "font:700 13px sans-serif;line-height:1.3;", "(올림픽체조경기장)"));
+  info.appendChild(mk("div", "font:800 22px sans-serif;line-height:1.3;margin-top:12px;word-break:break-all;", t.name || "관객"));
+  back.appendChild(info);
+  back.appendChild(mk("div", "position:absolute;left:18px;right:18px;top:62%;height:1px;background:#222;"));
+  back.appendChild(mk("div", "position:absolute;left:18px;bottom:12px;font:600 11px monospace;color:#8a86a8;", "No. " + t.no));
+  back.appendChild(mk("div", "position:absolute;right:18px;bottom:12px;font:700 10px sans-serif;color:#8a86a8;", "비공식 팬 프로젝트"));
+  inner.appendChild(front); inner.appendChild(back); wrap.appendChild(inner);
+  let flipped = false;
+  wrap.addEventListener("click", () => { flipped = !flipped; inner.style.transform = flipped ? "rotateY(180deg)" : ""; });
+  return wrap;
 }
 function renderTickets() {
   if (!PH.tlist) return;
@@ -1272,15 +1306,10 @@ function renderTickets() {
   const dates = Object.keys(all).sort().reverse();
   let n = 0;
   for (const d of dates) for (const type of ["standing", "seat"]) {
-    const t = all[d][type]; if (!t) continue; n++;
-    const card = mk("div", "display:flex;background:#fff;border-radius:14px;margin:8px 0;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.15);");
-    card.appendChild(mk("div", `width:10px;background:${type === "standing" ? "#4d96ff" : "#ffb84d"};`));
-    const body = mk("div", "padding:10px 12px;flex:1;");
-    body.appendChild(mk("div", "font:700 15px sans-serif;color:#222;", TYPE_NAME[type] + " 티켓"));
-    body.appendChild(mk("div", "font:12px sans-serif;color:#667;margin-top:3px;", `${d}${d === today ? "  ·  오늘" : ""}`));
-    body.appendChild(mk("div", "font:600 12px monospace;color:#99a;margin-top:2px;", "No. " + t.no));
-    card.appendChild(body);
-    PH.tlist.appendChild(card);
+    const t = all[d][type]; if (!t) continue;
+    if (!n) PH.tlist.appendChild(mk("div", "font:12px sans-serif;color:#889;text-align:center;margin-top:6px;", "카드를 누르면 뒤집혀요"));
+    n++;
+    PH.tlist.appendChild(ticketCard(d, type, t, d === today));
   }
   if (!n) PH.tlist.appendChild(mk("div", "font:13px sans-serif;color:#889;text-align:center;padding:30px 10px;", "받은 티켓이 없어요. 티켓 부스에서 받아 보세요."));
 }
