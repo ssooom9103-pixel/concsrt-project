@@ -109,7 +109,7 @@ function box(cx, cy, cz, w, h, d, c) {
 
 /* 바닥 (실내는 어둡게) */
 {
-  const g1 = new THREE.Mesh(new THREE.CircleGeometry(380, 64), mat(0xcfe3bd));
+  const g1 = new THREE.Mesh(new THREE.RingGeometry(R_WALL - 0.1, 380, 96), mat(0xcfe3bd));
   g1.rotation.x = -Math.PI / 2; g1.position.y = -0.02; scene.add(g1);
   const g2 = new THREE.Mesh(new THREE.CircleGeometry(R_WALL, 64), mat(0x50535b));   /* 무대 뒤 바닥 */
   g2.rotation.x = -Math.PI / 2; g2.position.y = FLOOR_Y - 0.01; scene.add(g2);
@@ -191,16 +191,6 @@ function segTheta(th) {
       const rr = R_FLOOR - 0.4, ro = R_FLOOR;
       quad(P(rr, a0, FLOOR_Y), P(rr, a1, FLOOR_Y), P(rr, a1, FLOOR_Y + RAIL_H), P(rr, a0, FLOOR_Y + RAIL_H), railC);
       quad(P(rr, a0, FLOOR_Y + RAIL_H), P(ro, a0, FLOOR_Y + RAIL_H), P(ro, a1, FLOOR_Y + RAIL_H), P(rr, a1, FLOOR_Y + RAIL_H), railC);
-    }
-    /* 복도 천장 (통로 자리는 뚫려 있음) + 조명 띠 */
-    if (!open) {
-      quad(P(LOW_END, a0, CEIL), P(UP.r0, a0, CEIL), P(UP.r0, a1, CEIL), P(LOW_END, a1, CEIL), ceilC);
-      const rm = (LOW_END + UP.r0) / 2;
-      quad(P(rm - 0.35, a0, CEIL - 0.03), P(rm + 0.35, a0, CEIL - 0.03), P(rm + 0.35, a1, CEIL - 0.03), P(rm - 0.35, a1, CEIL - 0.03), lightC);
-    } else if (gate) {
-      quad(P(LOW_END, a0, CEIL), P(R_WALL + 0.4, a0, CEIL), P(R_WALL + 0.4, a1, CEIL), P(LOW_END, a1, CEIL), ceilC);
-      const rm = (UP.r0 + R_WALL) / 2;
-      quad(P(rm - 0.35, a0, CEIL - 0.03), P(rm + 0.35, a0, CEIL - 0.03), P(rm + 0.35, a1, CEIL - 0.03), P(rm - 0.35, a1, CEIL - 0.03), lightC);
     }
     /* 복도 양쪽 난간 (통로 자리만 열려 있음) */
     if (!open) {
