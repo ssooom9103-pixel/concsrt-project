@@ -573,6 +573,22 @@ if (SHOW_BAND_DUMMY) {
 }
 
 /* ============ 8. 충돌 / 높이 ============ */
+/* ---- 티켓 부스 / 게이트 위치 (충돌 계산에도 같이 씀) ---- */
+const BOOTH_TARGET = [0, 95];
+const BOOTHS = [
+  { x: 30, z: 88, type: "standing", name: "스탠딩 티켓 부스", color: 0x5aa9ff },
+  { x: 42, z: 76, type: "seat", name: "지정석 티켓 부스", color: 0xffb84d },
+].map((b) => ({ ...b, rot: Math.atan2(BOOTH_TARGET[0] - b.x, BOOTH_TARGET[1] - b.z) }));
+const DOOR_Z = 62.9, DOOR_HW = 6.4;                                  /* 출입구 문 위치, 반 폭 */
+const MACHINES = [{ x: -3.5, z: 66.5 }, { x: 3.5, z: 66.5 }];        /* 티켓 확인기 */
+const GUARDS = [{ x: -7.5, z: 65.5 }, { x: 7.5, z: 65.5 }];          /* 경비 */
+let gatePass = false, passType = null;
+function inRotBox(x, z, b, hx, hz) {
+  const dx = x - b.x, dz = z - b.z, c = Math.cos(b.rot), s = Math.sin(b.rot);
+  const lx = dx * c - dz * s, lz = dx * s + dz * c;
+  return Math.abs(lx) < hx && Math.abs(lz) < hz;
+}
+
 function inPlatform(x, z, m) {
   for (const p of PLATFORMS)
     if (Math.abs(x - p.cx) < p.hw + m && Math.abs(z - p.cz) < p.hd + m) return true;
@@ -585,6 +601,12 @@ function blocked(x, z) {
   if (Math.abs(r - R_WALL - 0.2) < 0.7 && Math.abs(th) >= GATE) return true;
   if (inPlatform(x, z, 0.8)) return true;
   if (z < -36 && Math.abs(x) < 30) return true;
+  /* 출입구 문 (티켓 확인 전에는 닫힘) */
+  if (!gatePass && Math.abs(x) < DOOR_HW + 0.2 && z > DOOR_Z - 0.6 && z < DOOR_Z + 0.6) return true;
+  /* 티켓 부스, 확인기, 경비 */
+  for (const b of BOOTHS) if (inRotBox(x, z, b, 2.2, 2.2)) return true;
+  for (const m of MACHINES) if (Math.hypot(x - m.x, z - m.z) < 0.7) return true;
+  for (const gd of GUARDS) if (Math.hypot(x - gd.x, z - gd.z) < 0.8) return true;
   /* 복도 난간: 통로 자리 말고는 못 지나감 */
   if (standExists(th) && !inOpening(th)) {
     if (Math.abs(r - (LOW_END + 0.2)) < 0.55 || Math.abs(r - (UP.r0 - 0.2)) < 0.55) return true;
@@ -889,6 +911,8 @@ function showView(v) {
   phoneView = v;
   PH.home.style.display = v === "home" ? "flex" : "none";
   PH.chat.style.display = v === "chat" ? "flex" : "none";
+  PH.ticket.style.display = v === "ticket" ? "flex" : "none";
+  if (v === "ticket") renderTickets();
   if (v === "chat") { chatUnread = 0; setBadge(); renderChat(); }
 }
 function openPhone() { phoneOpen = true; PH.panel.style.display = "block"; chatUnread = 0; setBadge(); showView(phoneView); }
@@ -955,7 +979,7 @@ function buildPhone() {
 
   /* 홈 화면 */
   const home = mk("div", "flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:14px 10px;padding:22px 16px;background:linear-gradient(160deg,#cfe3ff,#f3e6ff);");
-  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", ""], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", ""]];
+  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", ""]];
   apps.forEach(([ic, nm, go]) => {
     const a = mk("button", "width:60px;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:5px;");
     a.type = "button";
@@ -989,6 +1013,18 @@ function buildPhone() {
   chat.appendChild(bar);
   screen.appendChild(chat);
 
+  /* 티켓 앱 */
+  const tview = mk("div", "flex:1;display:none;flex-direction:column;min-height:0;");
+  const thead = mk("div", "flex:none;display:flex;align-items:center;gap:6px;padding:6px 12px;background:#fff;border-bottom:1px solid #dde;");
+  const tback = mk("button", "border:0;background:none;font:700 20px sans-serif;color:#4d96ff;padding:0 6px 0 0;", "‹");
+  tback.type = "button"; tback.addEventListener("click", () => showView("home"));
+  thead.appendChild(tback);
+  thead.appendChild(mk("div", "font:700 14px sans-serif;color:#222;flex:1;", "내 티켓"));
+  tview.appendChild(thead);
+  const tlist = mk("div", "flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 12px;min-height:0;");
+  tview.appendChild(tlist);
+  screen.appendChild(tview);
+
   /* 아래 홈 바 */
   const homeBar = mk("div", "flex:none;height:20px;display:flex;align-items:center;justify-content:center;background:#fff;");
   const pill = mk("button", "width:90px;height:5px;border-radius:3px;border:0;background:#333;padding:0;");
@@ -998,7 +1034,7 @@ function buildPhone() {
 
   body.appendChild(screen); panel.appendChild(body);
   document.body.appendChild(panel);
-  Object.assign(PH, { panel, home, chat, list, input, count });
+  Object.assign(PH, { panel, home, chat, list, input, count, ticket: tview, tlist });
   btn.addEventListener("click", () => { phoneOpen ? closePhone() : openPhone(); });
 
   /* 들어가 있을 때만 버튼 보이기 */
@@ -1018,6 +1054,146 @@ ready.then(() => {
     try { onChat(msg); } catch (e) { console.log("채팅 표시 오류", e); }
   }, (err) => { console.log("채팅 읽기 실패", err); });
 }).catch(() => {});
+
+/* ============ 10.8 티켓 부스 / 출입구 문 / 티켓 확인 ============ */
+const TK_KEY = "tickets_v1";
+const TYPE_NAME = { standing: "스탠딩", seat: "지정석" };
+const todayKey = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
+function loadTickets() { try { return JSON.parse(localStorage.getItem(TK_KEY) || "{}") || {}; } catch (e) { return {}; } }
+function saveTickets(o) { try { localStorage.setItem(TK_KEY, JSON.stringify(o)); } catch (e) {} }
+function giveTicket(type) {
+  const all = loadTickets(), d = todayKey();
+  all[d] = all[d] || {};
+  if (all[d][type]) { toast(`오늘 ${TYPE_NAME[type]} 티켓은 이미 받았어요`); return; }
+  const code = Math.random().toString(36).slice(2, 8).toUpperCase();
+  all[d][type] = { no: (type === "standing" ? "S-" : "R-") + code };
+  saveTickets(all);
+  toast(`🎫 ${TYPE_NAME[type]} 티켓을 받았어요 (${d})`);
+}
+function renderTickets() {
+  if (!PH.tlist) return;
+  PH.tlist.textContent = "";
+  const all = loadTickets(), today = todayKey();
+  const dates = Object.keys(all).sort().reverse();
+  let n = 0;
+  for (const d of dates) for (const type of ["standing", "seat"]) {
+    const t = all[d][type]; if (!t) continue; n++;
+    const card = mk("div", "display:flex;background:#fff;border-radius:14px;margin:8px 0;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.15);");
+    card.appendChild(mk("div", `width:10px;background:${type === "standing" ? "#4d96ff" : "#ffb84d"};`));
+    const body = mk("div", "padding:10px 12px;flex:1;");
+    body.appendChild(mk("div", "font:700 15px sans-serif;color:#222;", TYPE_NAME[type] + " 티켓"));
+    body.appendChild(mk("div", "font:12px sans-serif;color:#667;margin-top:3px;", `${d}${d === today ? "  ·  오늘" : ""}`));
+    body.appendChild(mk("div", "font:600 12px monospace;color:#99a;margin-top:2px;", "No. " + t.no));
+    card.appendChild(body);
+    PH.tlist.appendChild(card);
+  }
+  if (!n) PH.tlist.appendChild(mk("div", "font:13px sans-serif;color:#889;text-align:center;padding:30px 10px;", "받은 티켓이 없어요. 티켓 부스에서 받아 보세요."));
+}
+function checkTicket() {
+  const t = loadTickets()[todayKey()] || {};
+  const type = t.standing ? "standing" : t.seat ? "seat" : null;
+  if (!type) { toast("오늘 사용할 티켓이 없어요. 티켓 부스에서 받아 주세요"); return; }
+  gatePass = true; passType = type;
+  toast(`✅ 티켓 확인 완료! (${TYPE_NAME[type]}) 들어가세요`);
+}
+
+/* ---- 3D: 부스 / 확인기 / 경비 / 문 ---- */
+const tkMat = (c) => new THREE.MeshBasicMaterial({ color: c });
+function tkBox(g, x, y, z, w, h, d, c) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), tkMat(c));
+  m.position.set(x, y, z); g.add(m); return m;
+}
+function tkSign(text, sub, w, h, bg) {
+  const c = document.createElement("canvas"); c.width = 512; c.height = Math.round(512 * h / w);
+  const x = c.getContext("2d");
+  x.fillStyle = bg; x.fillRect(0, 0, c.width, c.height);
+  x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle";
+  x.font = "bold 70px sans-serif"; x.fillText(text, c.width / 2, c.height * (sub ? 0.38 : 0.5), 480);
+  if (sub) { x.font = "bold 40px sans-serif"; x.fillText(sub, c.width / 2, c.height * 0.74, 480); }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: t }));
+}
+const staffOpts = { shirt: 0x1d2430, hair: 0x111111, face: 0, blush: false, hs: 0 };
+const tkDoors = [], tkScreens = [];
+function buildTicketArea() {
+  for (const b of BOOTHS) {
+    const g = new THREE.Group();
+    g.position.set(b.x, 0, b.z); g.rotation.y = b.rot;
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) tkBox(g, sx * 1.9, 1.5, sz * 1.9, 0.14, 3, 0.14, 0xdfe3e8);
+    tkBox(g, 0, 1.3, -1.9, 3.8, 2.6, 0.1, 0xf4f4f4);                 /* 뒤 벽 */
+    tkBox(g, -1.9, 1.3, 0, 0.1, 2.6, 3.8, 0xe9ecef);                 /* 옆 벽 */
+    tkBox(g, 1.9, 1.3, 0, 0.1, 2.6, 3.8, 0xe9ecef);
+    tkBox(g, 0, 0.02, 0, 3.9, 0.04, 3.9, 0xcfd4da);                  /* 바닥 천 */
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(2.9, 1.3, 4), tkMat(b.color));
+    roof.rotation.y = Math.PI / 4; roof.position.y = 3.65; g.add(roof);
+    tkBox(g, 0, 3.0, 0, 4.2, 0.3, 4.2, 0xffffff);                    /* 처마 */
+    tkBox(g, 0, 0.55, 1.35, 3.0, 1.1, 0.7, 0x8c93a0);                /* 카운터 */
+    tkBox(g, 0, 1.12, 1.35, 3.1, 0.06, 0.8, 0xe9edf2);
+    const sg = tkSign("TICKET", b.name, 3.6, 0.9, "#" + b.color.toString(16).padStart(6, "0"));
+    sg.position.set(0, 2.45, 1.97); g.add(sg);
+    scene.add(g);
+    const staff = makeAvatar("스태프", staffOpts);
+    staff.position.set(b.x + Math.sin(b.rot) * -0.2 + 0, 0, b.z + Math.cos(b.rot) * -0.2);
+    staff.rotation.y = b.rot; scene.add(staff);
+  }
+  for (const m of MACHINES) {
+    const g = new THREE.Group(); g.position.set(m.x, 0, m.z);
+    tkBox(g, 0, 0.55, 0, 0.5, 1.1, 0.5, 0x3b4048);
+    const head = tkBox(g, 0, 1.2, 0.1, 0.62, 0.42, 0.18, 0x2a2e34); head.rotation.x = -0.5;
+    const scr = tkBox(g, 0, 1.2, 0.2, 0.5, 0.3, 0.02, 0x4d96ff); scr.rotation.x = -0.5; scr.position.z = 0.2;
+    tkScreens.push(scr);
+    scene.add(g);
+  }
+  for (const gd of GUARDS) {
+    const a = makeAvatar("경비", staffOpts);
+    a.position.set(gd.x, 0, gd.z); a.rotation.y = 0; scene.add(a);
+  }
+  /* 문 (왼쪽/오른쪽 미닫이) */
+  for (const s of [-1, 1]) {
+    const g = new THREE.Group(); g.position.set(s * DOOR_HW / 2, 0, DOOR_Z);
+    tkBox(g, 0, 3, 0, DOOR_HW, 6, 0.25, 0x35506b);
+    tkBox(g, 0, 6.05, 0, DOOR_HW + 0.1, 0.2, 0.35, 0x9aa3ad);
+    tkBox(g, -s * (DOOR_HW / 2 - 0.15), 3, 0.15, 0.1, 6, 0.1, 0x9aa3ad);
+    tkBox(g, 0, 1.1, 0.18, DOOR_HW - 0.6, 0.06, 0.06, 0xc9d0d8);
+    scene.add(g); tkDoors.push({ g, s });
+  }
+}
+try { buildTicketArea(); } catch (e) { console.log("티켓 구역 오류", e); }
+
+/* 문 열고 닫기 + 안내 버튼 */
+let doorAmt = 0, lastDoorHint = 0;
+(function doorLoop() {
+  const target = gatePass ? 1 : 0;
+  doorAmt += (target - doorAmt) * 0.08;
+  if (Math.abs(target - doorAmt) < 0.002) doorAmt = target;
+  for (const d of tkDoors) d.g.position.x = d.s * (DOOR_HW / 2 + doorAmt * (DOOR_HW - 0.4));
+  for (const sc of tkScreens) sc.material.color.setHex(gatePass ? 0x39d98a : 0x4d96ff);
+  requestAnimationFrame(doorLoop);
+})();
+const actBtn = mk("button", "position:fixed;left:50%;bottom:235px;transform:translateX(-50%);z-index:45;display:none;border:0;border-radius:22px;background:#4d96ff;color:#fff;font:700 17px sans-serif;padding:13px 22px;box-shadow:0 3px 10px rgba(0,0,0,.4);");
+actBtn.type = "button";
+document.body.appendChild(actBtn);
+let actFn = null;
+actBtn.addEventListener("click", () => { if (actFn) actFn(); });
+setInterval(() => {
+  let label = "", fn = null;
+  if (inGame && !phoneOpen) {
+    for (const b of BOOTHS) {
+      const fx = b.x + Math.sin(b.rot) * 3.2, fz = b.z + Math.cos(b.rot) * 3.2;
+      if (Math.hypot(me.x - fx, me.z - fz) < 3.2) { label = `🎫 ${TYPE_NAME[b.type]} 티켓 받기`; fn = () => giveTicket(b.type); }
+    }
+    if (!fn && !gatePass) {
+      for (const m of MACHINES) if (Math.hypot(me.x - m.x, me.z - m.z) < 3.5) { label = "🎫 티켓 확인"; fn = checkTicket; }
+      if (!fn && Math.abs(me.x) < DOOR_HW + 1 && me.z > DOOR_Z && me.z < DOOR_Z + 3.5 && Date.now() - lastDoorHint > 5000) {
+        lastDoorHint = Date.now(); toast("티켓 확인기에서 티켓을 확인해 주세요");
+      }
+    }
+  }
+  actFn = fn;
+  actBtn.style.display = fn ? "block" : "none";
+  if (fn) actBtn.textContent = label;
+}, 200);
+$("exitBtn").addEventListener("click", () => { gatePass = false; passType = null; });
 
 /* ============ 11. 입장 / 나가기 ============ */
 let entering = false;
