@@ -1203,6 +1203,7 @@ function showView(v) {
   PH.ticket.style.display = v === "ticket" ? "flex" : "none";
   PH.me.style.display = v === "me" ? "flex" : "none";
   PH.gb.style.display = v === "gb" ? "flex" : "none";
+  PH.pg.style.display = v === "pg" ? "flex" : "none";
   if (EXT.onView[v]) { try { EXT.onView[v](); } catch (e) { console.log("폰 화면 오류", e); } }
   if (v === "ticket") { tkOpen = null; renderTickets(); }
   if (v === "me") renderMe();
@@ -1390,7 +1391,7 @@ function buildPhone() {
 
   /* 홈 화면 */
   const home = mk("div", "flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:14px 10px;padding:22px 16px;background:linear-gradient(160deg,#cfe3ff,#f3e6ff);");
-  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["📝", "방명록", "gb"], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", "me"]];
+  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["📝", "방명록", "gb"], ["📷", "사진첩", "pg"], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", "me"]];
   apps.forEach(([ic, nm, go]) => {
     const a = mk("button", "width:60px;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:5px;");
     a.type = "button";
@@ -1440,6 +1441,8 @@ function buildPhone() {
   screen.appendChild(mview);
   const gbview = mk("div", "flex:1;display:none;flex-direction:column;min-height:0;");
   screen.appendChild(gbview);
+  const pgview = mk("div", "flex:1;display:none;flex-direction:column;min-height:0;");
+  screen.appendChild(pgview);
 
   /* 아래 홈 바 */
   const homeBar = mk("div", "flex:none;height:20px;display:flex;align-items:center;justify-content:center;background:#fff;");
@@ -1450,7 +1453,7 @@ function buildPhone() {
 
   body.appendChild(screen); panel.appendChild(body);
   document.body.appendChild(panel);
-  Object.assign(PH, { panel, home, chat, list, input, count, ticket: tview, tlist, me: mview, gb: gbview });
+  Object.assign(PH, { panel, home, chat, list, input, count, ticket: tview, tlist, me: mview, gb: gbview, pg: pgview });
   btn.addEventListener("click", () => { phoneOpen ? closePhone() : openPhone(); });
 
   /* 들어가 있을 때만 버튼 보이기 */
@@ -1981,11 +1984,11 @@ animate();
 
 /* ============ 13. 확장 기능 불러오기 (파일 하나 = 기능 하나) ============ */
 const EXT_CTX = {
-  THREE, scene, db, ROOM, EXT, PH, toast, me, ready,
+  THREE, scene, camera, renderer, db, ROOM, EXT, PH, toast, me, ready,
   serverNow, hasBad, LINK_RE, cleanName, cleanMsg, bindWarn,
   getMyId: () => myId, getMyName: () => myName, getInGame: () => inGame,
   getPhoneView: () => phoneView, showView, openPhone, closePhone,
 };
-for (const f of ["./guestbook.js"]) {
+for (const f of ["./guestbook.js", "./photo.js"]) {
   import(f + "?t=" + Date.now()).then((m) => m.init(EXT_CTX)).catch((e) => console.log("확장 기능 오류", f, e));
 }
