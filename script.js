@@ -24,19 +24,24 @@ const BAND = [
   { x: -3.9, color: 0xffffff }, { x: -1.3, color: 0xffffff },
   { x: 1.3, color: 0xffffff }, { x: 3.9, color: 0xffffff },
 ];
-const WALK_SPEED = 0.18, RUN_SPEED = 0.36;
+const WALK_SPEED = 0.10, RUN_SPEED = 0.20;   /* 1프레임(60fps)당 m */
 
-/* ============ 2. 공연장 치수 ============ */
-const R_FLOOR = 64, ROWS = 16, R_STAND_OUT = 90, ROW_H = 0.55;
-const R_WALL = 90.4, WALL_H = 22, DOME_H = 20;
-const GATE = 0.06, STEP_UP = 0.6, BACK_HALF = 56;
-const STEP_R = (R_STAND_OUT - R_FLOOR) / ROWS;
-const MAIN = { cx: 0, cz: -54, hw: 40, hd: 10, top: 3.2 };
-const RUNWAY = { cx: 0, cz: -27, hw: 4, hd: 17, top: 3.0 };
-const TBAR = { cx: 0, cz: -7, hw: 38, hd: 3, top: 3.0 };
+/* ============ 2. 공연장 치수 (1칸 = 1m, 실제 비율 기준) ============ */
+/* 실제: 건축면적 14,016㎡(지름 약 134m), 지상3층·지하1층, 좌석 14,594석. 높이·무대 크기는 사진으로 추정한 값 */
+const R_FLOOR = 34;                                              /* 플로어(스탠딩) 반지름 */
+const LOW = { r0: 34, rows: 12, depth: 0.85, rise: 0.4 };        /* 1층 관객석 */
+const AISLE = 3.5;                                               /* 1층과 2층 사이 통로 */
+const UP = { r0: 34 + 12 * 0.85 + 3.5, rows: 14, depth: 0.9, rise: 0.5 };   /* 2층 관객석 */
+const LOW_END = LOW.r0 + LOW.rows * LOW.depth, LOW_TOP = LOW.rows * LOW.rise;
+const UP_END = UP.r0 + UP.rows * UP.depth, UP_TOP = LOW_TOP + UP.rows * UP.rise;
+const R_WALL = 62, WALL_H = 20, DOME_H = 10;
+const GATE = 0.1, STEP_UP = 0.6, R_MAX = 140;
+const MAIN = { cx: 0, cz: -29, hw: 18, hd: 5, top: 1.6 };       /* 메인 무대 36m x 10m */
+const RUNWAY = { cx: 0, cz: -15, hw: 2.5, hd: 9, top: 1.5 };    /* 런웨이 5m x 18m */
+const TBAR = { cx: 0, cz: -4, hw: 10, hd: 2, top: 1.5 };        /* 끝 무대 20m x 4m */
 const PLATFORMS = [MAIN, RUNWAY, TBAR];
-const SCREEN_W = 37, SCREEN_H = SCREEN_W * 9 / 16;
-const SCREEN_POS = [0, MAIN.top + 0.6 + SCREEN_H / 2, -64.3];
+const SCREEN_W = 24, SCREEN_H = SCREEN_W * 9 / 16;
+const SCREEN_POS = [0, MAIN.top + 0.6 + SCREEN_H / 2, MAIN.cz - MAIN.hd - 0.3];
 const VID_PX_W = 960, VID_PX_H = 540;
 
 const $ = (id) => document.getElementById(id);
@@ -103,7 +108,7 @@ function box(cx, cy, cz, w, h, d, c) {
 
 /* 바닥 (실내는 어둡게) */
 {
-  const g1 = new THREE.Mesh(new THREE.CircleGeometry(190, 64), mat(0xcfe3bd));
+  const g1 = new THREE.Mesh(new THREE.CircleGeometry(380, 64), mat(0xcfe3bd));
   g1.rotation.x = -Math.PI / 2; g1.position.y = -0.02; scene.add(g1);
   const g2 = new THREE.Mesh(new THREE.CircleGeometry(R_WALL, 64), mat(0x50535b));
   g2.rotation.x = -Math.PI / 2; g2.position.y = 0; scene.add(g2);
@@ -111,7 +116,7 @@ function box(cx, cy, cz, w, h, d, c) {
   g3.rotation.x = -Math.PI / 2; g3.position.y = 0.02; scene.add(g3);
 }
 
-/* 관객석 */
+/* 관객석 (1층 + 통로 + 2층) */
 function standExists(th) {
   const a = Math.abs(th);
   return !(a < GATE + 0.03 || a > Math.PI - 0.75);
@@ -128,16 +133,31 @@ function segTheta(th) {
     for (const p of [a, b, c, a, c, d]) { pos.push(...p); col.push(color[0], color[1], color[2]); }
   };
   const tread = new THREE.Color(0xa8841a), tread2 = new THREE.Color(0x967418), riser = new THREE.Color(0x5e4a0e);
-  for (let i = 0; i < ROWS; i++) {
-    const r0 = R_FLOOR + i * STEP_R, r1 = r0 + STEP_R, h = (i + 1) * ROW_H;
+  const stairC = new THREE.Color(0xd9c58a), aisleC = new THREE.Color(0x6e6a60);
+  const tier = (r0, rows, depth, rise, baseY) => {
+    for (let i = 0; i < rows; i++) {
+      const ra = r0 + i * depth, rb = ra + depth, h = baseY + (i + 1) * rise;
+      for (let k = 0; k < SEG_N; k++) {
+        const a0 = -Math.PI + k * SEG_D, a1 = a0 + SEG_D;
+        if (!standExists(a0 + SEG_D / 2)) continue;
+        let tc = (Math.floor(k / 10) % 2) ? tread2 : tread;     /* 구역 번갈아 색 */
+        if (k % 10 === 0) tc = stairC;                           /* 구역 사이 계단 */
+        quad(P(ra, a0, h), P(rb, a0, h), P(rb, a1, h), P(ra, a1, h), [tc.r, tc.g, tc.b]);
+        quad(P(ra, a0, h - rise), P(ra, a1, h - rise), P(ra, a1, h), P(ra, a0, h), [riser.r, riser.g, riser.b]);
+      }
+    }
+  };
+  const flat = (r0, r1, h, color) => {
     for (let k = 0; k < SEG_N; k++) {
       const a0 = -Math.PI + k * SEG_D, a1 = a0 + SEG_D;
       if (!standExists(a0 + SEG_D / 2)) continue;
-      const tc = (k % 4 === 0) ? tread2 : tread;
-      quad(P(r0, a0, h), P(r1, a0, h), P(r1, a1, h), P(r0, a1, h), [tc.r, tc.g, tc.b]);
-      quad(P(r0, a0, h - ROW_H), P(r0, a1, h - ROW_H), P(r0, a1, h), P(r0, a0, h), [riser.r, riser.g, riser.b]);
+      quad(P(r0, a0, h), P(r1, a0, h), P(r1, a1, h), P(r0, a1, h), [color.r, color.g, color.b]);
     }
-  }
+  };
+  tier(LOW.r0, LOW.rows, LOW.depth, LOW.rise, 0);
+  flat(LOW_END, UP.r0, LOW_TOP, aisleC);                         /* 통로 */
+  tier(UP.r0, UP.rows, UP.depth, UP.rise, LOW_TOP);
+  flat(UP_END, R_WALL - 0.2, UP_TOP, aisleC);                    /* 맨 뒤 통로 */
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
@@ -182,16 +202,32 @@ for (const p of PLATFORMS) {
   box(p.cx - p.hw - m, fh / 2, p.cz, 0.12, fh, p.hd * 2 + m * 2, c);
   box(p.cx + p.hw + m, fh / 2, p.cz, 0.12, fh, p.hd * 2 + m * 2, c);
 }
+/* 스탠딩 구역 표시 (L, U, C, Y) */
+{
+  const zone = (x0, x1, z0, z1, label) => {
+    const c = document.createElement("canvas"); c.width = 128; c.height = 128;
+    const g = c.getContext("2d");
+    g.fillStyle = "rgba(47,95,176,0.6)"; g.fillRect(0, 0, 128, 128);
+    g.strokeStyle = "rgba(255,255,255,0.7)"; g.lineWidth = 6; g.strokeRect(3, 3, 122, 122);
+    g.fillStyle = "#fff"; g.font = "bold 80px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+    g.fillText(label, 64, 68);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
+    m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.05, (z0 + z1) / 2); scene.add(m);
+  };
+  zone(-19, -6, -23, -11, "L"); zone(6, 19, -23, -11, "U");
+  zone(-9, -0.6, 1, 10, "C"); zone(0.6, 9, 1, 10, "Y");
+}
 /* 트러스 */
-for (const z of [-62, -56, -50, -46]) box(0, 32.5, z, 80, 1, 1, 0x5b6068);
-for (const x of [-38, -19, 0, 19, 38]) box(x, 34, -54, 1, 1, 20, 0x5b6068);
+for (const z of [-33, -30, -27, -25]) box(0, 17.5, z, 40, 0.6, 0.6, 0x5b6068);
+for (const x of [-18, -9, 0, 9, 18]) box(x, 18.2, -29, 0.6, 0.6, 10, 0x5b6068);
 
 /* 스크린 */
 const screenDark = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W + 0.6, SCREEN_H + 0.6), mat(0x050505));
 screenDark.position.set(SCREEN_POS[0], SCREEN_POS[1], SCREEN_POS[2] - 0.05);
 scene.add(screenDark);
 {
-  const pw = 16;
+  const pw = 8;
   for (const s of [-1, 1]) {
     box(s * (SCREEN_W / 2 + 0.3 + pw / 2), SCREEN_POS[1], SCREEN_POS[2] - 0.05, pw, SCREEN_H + 0.6, 0.4, 0x0b0b0e);
   }
@@ -201,7 +237,7 @@ const hole = new THREE.Mesh(
   new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0, transparent: true, blending: THREE.NoBlending }));
 hole.position.set(SCREEN_POS[0], SCREEN_POS[1], SCREEN_POS[2] + 0.02);
 scene.add(hole);
-import("./venue.js?v=2").then((m) => m.buildExterior(THREE, scene, { R_WALL, WALL_H, GATE, getMe: () => me })).catch((e) => console.log("외관 오류", e));
+import("./venue.js?t=" + Date.now()).then((m) => m.buildExterior(THREE, scene, { R_WALL, WALL_H, GATE, getMe: () => me })).catch((e) => console.log("외관 오류", e));
 
 /* ============ 5. 영상: 2D 투영(호모그래피) ============ */
 const _c = [
@@ -333,6 +369,7 @@ const HAIR_COLORS = ["#222222", "#4a3426", "#8a5a3b", "#e0b04a", "#f0e6c8", "#c8
 const BODY = { cy: 0.95, rx: 0.6, ry: 0.72, rz: 0.55 };   /* 둥근 몸(타원체) 크기 */
 const LINE_M = new THREE.MeshBasicMaterial({ color: 0x4a4048, side: THREE.BackSide });
 const ARM_X = 0.56, ARM_Y = 0.95, LEG_X = 0.2, LEG_Y = 0.3;
+const AV_SCALE = 0.9;   /* 캐릭터 전체 크기(키 약 1.6m) */
 
 function makeLabel(text) {
   const c = document.createElement("canvas"); c.width = 256; c.height = 64;
@@ -448,6 +485,7 @@ function makeAvatar(name, o) {
     legL: mk(-LEG_X, LEG_Y, 0.11, 0.08), legR: mk(LEG_X, LEG_Y, 0.11, 0.08),
   };
   if (name) g.add(makeLabel(name));
+  g.scale.setScalar(AV_SCALE);
   return g;
 }
 function animateAvatar(g, t, speed, emote, et, run) {
@@ -496,25 +534,28 @@ function inPlatform(x, z, m) {
 }
 function blocked(x, z) {
   const r = Math.hypot(x, z);
-  if (r > 190) return true;
+  if (r > R_MAX) return true;
   const th = Math.atan2(x, z);
   if (Math.abs(r - R_WALL - 0.2) < 0.7 && Math.abs(th) >= GATE) return true;
   if (inPlatform(x, z, 0.8)) return true;
-  if (z < -BACK_HALF && Math.abs(x) < 46) return true;
+  if (z < -36 && Math.abs(x) < 30) return true;
   return false;
 }
 function heightAt(x, z) {
   const r = Math.hypot(x, z);
-  if (r < R_FLOOR || r >= R_STAND_OUT) return 0;
+  if (r < R_FLOOR || r >= R_WALL - 0.5) return 0;
   if (!standExists(segTheta(Math.atan2(x, z)))) return 0;
-  return Math.min(ROWS, Math.floor((r - R_FLOOR) / STEP_R) + 1) * ROW_H;
+  if (r < LOW_END) return (Math.floor((r - LOW.r0) / LOW.depth) + 1) * LOW.rise;
+  if (r < UP.r0) return LOW_TOP;
+  if (r < UP_END) return LOW_TOP + (Math.floor((r - UP.r0) / UP.depth) + 1) * UP.rise;
+  return UP_TOP;
 }
 
 /* ============ 9. 플레이어 상태 / 입력 ============ */
-const me = { x: 0, y: 0, z: 128, vy: 0, ry: 0, speed: 0, onGround: true };
+const me = { x: 0, y: 0, z: 100, vy: 0, ry: 0, speed: 0, onGround: true };
 let yaw = 0, pitch = 0, firstPerson = false, running = false;
 let myName = "", myEm = "", myEt = 0;
-const JUMP_POWER = 0.23, GRAV = 0.01;
+const JUMP_POWER = 0.15, GRAV = 0.01;
 const avatar = { g: null };
 
 /* 꾸미기 값 (face 0~5, hs 머리모양 0~5, blush 볼터치) */
@@ -732,7 +773,7 @@ $("enterBtn").addEventListener("click", async () => {
     if (!nm) nm = "관객" + Math.floor(Math.random() * 900 + 100);
     myName = nm;
     saveCust();
-    Object.assign(me, { x: (Math.random() - 0.5) * 8, y: 0, z: 128, vy: 0, ry: Math.PI, speed: 0, onGround: true });
+    Object.assign(me, { x: (Math.random() - 0.5) * 8, y: 0, z: 100, vy: 0, ry: Math.PI, speed: 0, onGround: true });
     yaw = 0; pitch = 0; myEm = ""; myEt = 0;
     if (avatar.g) scene.remove(avatar.g);
     avatar.g = makeAvatar("", avatarOpts());
@@ -798,12 +839,12 @@ function animate() {
     const em = myEm && (serverNow() - myEt) / 1000 < (EMOTE_DUR[myEm] || 0) ? myEm : "";
     animateAvatar(g, T, me.speed, em, myEt, running);
 
-    const hy = me.y + 1.5;
+    const hy = me.y + 1.4;
     if (firstPerson) {
-      camera.position.set(me.x, hy + 0.1, me.z);
+      camera.position.set(me.x, me.y + 1.45, me.z);
     } else {
       const f = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
-      const cx = me.x - f.x * 9, cy = hy - f.y * 9, cz = me.z - f.z * 9;
+      const cx = me.x - f.x * 6, cy = hy - f.y * 6, cz = me.z - f.z * 6;
       camera.position.set(cx, Math.max(cy, heightAt(cx, cz) + 0.4), cz);
     }
     camera.rotation.set(pitch, yaw, 0);
@@ -818,10 +859,10 @@ function animate() {
       const spd = Math.hypot(r.g.position.x - px, r.g.position.z - pz) / Math.max(k, 0.001);
       r.speed += (spd - r.speed) * 0.3;
       r.g.visible = serverNow() - r.t < 30000;   // 30초 넘게 신호 없으면 숨김
-      animateAvatar(r.g, T, r.speed, r.em, r.et, r.speed > 0.25);
+      animateAvatar(r.g, T, r.speed, r.em, r.et, r.speed > 0.15);
     }
   } else {
-    camera.position.set(0, 12, 150);
+    camera.position.set(0, 9, 128);
     camera.rotation.set(-0.05, Math.sin(T * 0.1) * 0.15, 0);
     if (pRenderer && pAvatar) {
       pAvatar.rotation.y = Math.PI + Math.sin(T * 0.8) * 0.6;
