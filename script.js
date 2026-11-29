@@ -920,7 +920,9 @@ function showView(v) {
   PH.home.style.display = v === "home" ? "flex" : "none";
   PH.chat.style.display = v === "chat" ? "flex" : "none";
   PH.ticket.style.display = v === "ticket" ? "flex" : "none";
+  PH.me.style.display = v === "me" ? "flex" : "none";
   if (v === "ticket") renderTickets();
+  if (v === "me") renderMe();
   if (v === "chat") { chatUnread = 0; setBadge(); renderChat(); }
 }
 function openPhone() { phoneOpen = true; PH.panel.style.display = "block"; chatUnread = 0; setBadge(); showView(phoneView); }
@@ -957,6 +959,119 @@ function onChat(msg) {
   }
 }
 
+/* ---- 내 정보 앱 ---- */
+const FX_KEY = "fxq_v1", ST_KEY = "status_v1";
+const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
+const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
+let fxQuality = lsGet(FX_KEY, "mid");     /* 효과 품질: high / mid / off (무대 효과 만들 때 사용) */
+let myStatus = lsGet(ST_KEY, "");
+const ME = {};
+function meRow(title) {
+  const box = mk("div", "background:#fff;border-radius:14px;padding:10px 12px;margin:8px 0;box-shadow:0 1px 3px rgba(0,0,0,.1);");
+  box.appendChild(mk("div", "font:700 12px sans-serif;color:#667;margin-bottom:6px;", title));
+  return box;
+}
+function meInputRow(max, placeholder, onSave) {
+  const row = mk("div", "display:flex;gap:6px;");
+  const inp = mk("input", "flex:1;min-width:0;border:1px solid #ccd;border-radius:12px;padding:7px 10px;font-size:16px;outline:none;");
+  inp.type = "text"; inp.maxLength = max; inp.placeholder = placeholder;
+  const b = mk("button", "flex:none;border:0;border-radius:12px;background:#4d96ff;color:#fff;font:700 13px sans-serif;padding:0 12px;", "저장");
+  b.type = "button"; b.addEventListener("click", () => onSave(inp.value));
+  row.appendChild(inp); row.appendChild(b);
+  return { row, inp };
+}
+function buildMeView() {
+  const v = mk("div", "flex:1;display:none;flex-direction:column;min-height:0;");
+  const head = mk("div", "flex:none;display:flex;align-items:center;gap:6px;padding:6px 12px;background:#fff;border-bottom:1px solid #dde;");
+  const back = mk("button", "border:0;background:none;font:700 20px sans-serif;color:#4d96ff;padding:0 6px 0 0;", "‹");
+  back.type = "button"; back.addEventListener("click", () => showView("home"));
+  head.appendChild(back); head.appendChild(mk("div", "font:700 14px sans-serif;color:#222;flex:1;", "내 정보"));
+  v.appendChild(head);
+  const body = mk("div", "flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 12px 12px;min-height:0;");
+
+  /* 프로필 카드 */
+  const card = mk("div", "display:flex;align-items:center;gap:12px;background:#fff;border-radius:14px;padding:12px;margin:8px 0;box-shadow:0 1px 3px rgba(0,0,0,.1);");
+  ME.face = mk("div", "flex:none;width:56px;height:56px;border-radius:50%;border:2px solid #ddd;font:700 22px sans-serif;line-height:56px;text-align:center;");
+  const info = mk("div", "min-width:0;");
+  ME.name = mk("div", "font:700 17px sans-serif;color:#222;word-break:break-all;", "");
+  ME.status = mk("div", "font:13px sans-serif;color:#667;margin-top:3px;word-break:break-all;", "");
+  info.appendChild(ME.name); info.appendChild(ME.status);
+  card.appendChild(ME.face); card.appendChild(info);
+  body.appendChild(card);
+
+  /* 닉네임 */
+  const nb = meRow("닉네임");
+  const nr = meInputRow(10, "닉네임 (10자 이내)", (val) => {
+    const nm = val.trim().slice(0, 10);
+    if (!nm) { toast("닉네임을 입력해 주세요"); return; }
+    myName = nm; sendState(true); renderMe(); toast("닉네임을 바꿨어요 (이미 받은 티켓은 그대로예요)");
+  });
+  ME.nick = nr.inp; nb.appendChild(nr.row); body.appendChild(nb);
+
+  /* 상태 메시지 */
+  const sb = meRow("상태 메시지");
+  const sr = meInputRow(30, "한 줄 소개 (30자 이내)", (val) => {
+    myStatus = val.trim().slice(0, 30); lsSet(ST_KEY, myStatus); renderMe(); toast("상태 메시지를 저장했어요");
+  });
+  ME.stIn = sr.inp; sb.appendChild(sr.row);
+  sb.appendChild(mk("div", "font:11px sans-serif;color:#99a;margin-top:5px;", "지금은 내 화면에만 보여요 (다른 사람에게 보이게 하는 건 준비 중)"));
+  body.appendChild(sb);
+
+  /* 포인트 / 오늘 티켓 */
+  const pb = meRow("보유 포인트");
+  pb.appendChild(mk("div", "font:600 14px sans-serif;color:#223;", "준비 중"));
+  body.appendChild(pb);
+  const tb = meRow("오늘 티켓");
+  ME.tk = mk("div", "font:600 14px sans-serif;color:#223;", "");
+  tb.appendChild(ME.tk); body.appendChild(tb);
+
+  /* 효과 품질 */
+  const fb = meRow("효과 품질 (아이패드가 느리면 낮추세요)");
+  const seg = mk("div", "display:flex;gap:6px;");
+  ME.fx = {};
+  [["high", "높음"], ["mid", "보통"], ["off", "끔"]].forEach(([k, nm]) => {
+    const b = mk("button", "flex:1;border:0;border-radius:12px;padding:8px 0;font:700 13px sans-serif;", nm);
+    b.type = "button";
+    b.addEventListener("click", () => { fxQuality = k; lsSet(FX_KEY, k); renderMe(); });
+    ME.fx[k] = b; seg.appendChild(b);
+  });
+  fb.appendChild(seg);
+  fb.appendChild(mk("div", "font:11px sans-serif;color:#99a;margin-top:5px;", "무대 효과가 생기면 적용돼요"));
+  body.appendChild(fb);
+
+  /* 꾸미기 변경 */
+  const cb = meRow("꾸미기");
+  ME.cust = mk("button", "width:100%;border:0;border-radius:12px;background:#eef1f6;color:#223;font:700 13px sans-serif;padding:10px 0;", "꾸미기 바꾸기 (나갔다가 다시 입장)");
+  ME.cust.type = "button";
+  let armed = 0;
+  ME.cust.addEventListener("click", () => {
+    if (Date.now() - armed < 4000) { armed = 0; $("exitBtn").click(); return; }
+    armed = Date.now(); ME.cust.textContent = "한 번 더 누르면 나가요"; ME.cust.style.background = "#ffe3e3";
+    setTimeout(() => { if (armed) { armed = 0; ME.cust.textContent = "꾸미기 바꾸기 (나갔다가 다시 입장)"; ME.cust.style.background = "#eef1f6"; } }, 4000);
+  });
+  cb.appendChild(ME.cust); body.appendChild(cb);
+
+  v.appendChild(body);
+  return v;
+}
+function renderMe() {
+  if (!ME.name) return;
+  ME.face.style.background = cust.shirt;
+  ME.face.textContent = FACES[cust.face | 0] || "😊";
+  ME.name.textContent = myName || "관객";
+  ME.status.textContent = myStatus || "상태 메시지가 없어요";
+  if (document.activeElement !== ME.nick) ME.nick.value = myName || "";
+  if (document.activeElement !== ME.stIn) ME.stIn.value = myStatus;
+  const t = loadTickets()[todayKey()] || {};
+  const list = [t.standing && "스탠딩", t.seat && "지정석"].filter(Boolean);
+  ME.tk.textContent = list.length ? list.join(" · ") : "없음";
+  for (const k of Object.keys(ME.fx)) {
+    const on = k === fxQuality;
+    ME.fx[k].style.background = on ? "#4d96ff" : "#eef1f6";
+    ME.fx[k].style.color = on ? "#fff" : "#223";
+  }
+}
+
 function buildPhone() {
   /* 버튼 */
   const btn = mk("button", "position:fixed;left:14px;top:118px;width:48px;height:48px;border-radius:15px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:24px;z-index:40;display:none;", "📱");
@@ -987,7 +1102,7 @@ function buildPhone() {
 
   /* 홈 화면 */
   const home = mk("div", "flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:14px 10px;padding:22px 16px;background:linear-gradient(160deg,#cfe3ff,#f3e6ff);");
-  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", ""]];
+  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", "me"]];
   apps.forEach(([ic, nm, go]) => {
     const a = mk("button", "width:60px;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:5px;");
     a.type = "button";
@@ -1032,6 +1147,8 @@ function buildPhone() {
   const tlist = mk("div", "flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 12px;min-height:0;");
   tview.appendChild(tlist);
   screen.appendChild(tview);
+  const mview = buildMeView();
+  screen.appendChild(mview);
 
   /* 아래 홈 바 */
   const homeBar = mk("div", "flex:none;height:20px;display:flex;align-items:center;justify-content:center;background:#fff;");
@@ -1042,7 +1159,7 @@ function buildPhone() {
 
   body.appendChild(screen); panel.appendChild(body);
   document.body.appendChild(panel);
-  Object.assign(PH, { panel, home, chat, list, input, count, ticket: tview, tlist });
+  Object.assign(PH, { panel, home, chat, list, input, count, ticket: tview, tlist, me: mview });
   btn.addEventListener("click", () => { phoneOpen ? closePhone() : openPhone(); });
 
   /* 들어가 있을 때만 버튼 보이기 */
