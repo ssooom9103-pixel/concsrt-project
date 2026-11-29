@@ -1,12 +1,11 @@
 /* ============================================================
    카메라 + 사진첩 (photo.js)
-   - 화면 왼쪽 📷 버튼을 누르면 진짜 카메라 앱처럼 '카메라 화면'이 열려요
-     · 뷰파인더에는 지금 보이는 3D 장면이 실시간으로 나와요 (화면을 끌어서 돌려 볼 수 있고, 조이스틱도 그대로 써요)
-     · 아래에서 필터 / 프레임 / 비율을 고르고, 배율(.5 · 1× · 2 · 4)을 바꿀 수 있어요
-     · 가운데 큰 동그라미를 누르면 찍혀서 사진첩에 저장돼요
+   - 화면 왼쪽 📷 버튼을 누르면 지금 게임 화면 그대로 위쪽에 설정 막대(필터/프레임/비율/배율)와 오른쪽에 셔터 버튼이 나타나요
+     · 걷기, 뛰기, 점프, 모션 버튼도 그대로 쓸 수 있어요
+     · 큰 동그라미를 누르면 찍혀서 사진첩에 저장돼요
    - 사진은 이 기기(IndexedDB)에만 저장돼요. 서버에는 올라가지 않아요
    - 사진첩에서 '폰에 저장'을 누르면 공유창이 떠요 → '이미지 저장'
-   - 참고: 유튜브 영상은 3D 장면 뒤에 따로 깔린 화면이라 사진에는 어둡게 나와요 (카메라 화면에서도 같이 어둡게 보여요)
+   - 참고: 유튜브 영상은 3D 장면 뒤에 따로 깔린 화면이라 사진에는 어둡게 나와요
    ============================================================ */
 const DB_NAME = "lucy_photos_v1", STORE = "p";
 const MAX_PHOTOS = 100;
@@ -208,131 +207,120 @@ export function init(ctx) {
   setInterval(() => { camBtn.style.display = ctx.getInGame() && !cam ? "block" : "none"; if (cam && !ctx.getInGame()) closeCam(); }, 400);
   camBtn.addEventListener("click", () => openCam());
 
-  let cam = null;                              /* 열려 있는 카메라 화면 */
+  let cam = null;                              /* 열려 있는 카메라 설정 */
   const YEL = "#ffd93d";
+  const gameCv = renderer.domElement;
 
+  /* 지금 게임 화면은 그대로 두고, 위쪽에 설정 막대 + 오른쪽에 셔터 버튼만 올려요 */
   async function openCam() {
     if (cam) return;
-    const root = el("div", "position:fixed;inset:0;z-index:350;pointer-events:none;font-family:sans-serif;color:#fff;");
-    const masks = [0, 1, 2, 3].map(() => root.appendChild(el("div", "position:absolute;background:#000;pointer-events:auto;")));   /* 위·아래·왼·오른쪽 검은 띠 */
-    const win = root.appendChild(el("div", "position:absolute;overflow:hidden;pointer-events:none;"));
-    const vf = win.appendChild(el("canvas", "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"));
+    const root = el("div", "position:fixed;inset:0;z-index:5;pointer-events:none;");            /* 화면 위 표시(비율 어둡게, 프레임 미리보기) - 게임 버튼보다 아래 */
+    const ui = el("div", "position:fixed;inset:0;z-index:46;pointer-events:none;font-family:sans-serif;color:#fff;");   /* 설정 막대 + 셔터 */
+    const dims = [0, 1, 2, 3].map(() => root.appendChild(el("div", "position:absolute;background:rgba(0,0,0,.5);pointer-events:none;")));
+    const win = root.appendChild(el("div", "position:absolute;overflow:hidden;pointer-events:none;box-shadow:0 0 0 1px rgba(255,255,255,.55) inset;"));
     const fx = win.appendChild(el("canvas", "position:absolute;inset:0;width:100%;height:100%;pointer-events:none;"));
     const grid = win.appendChild(el("div", "position:absolute;inset:0;pointer-events:none;background-image:linear-gradient(rgba(255,255,255,.35),rgba(255,255,255,.35)),linear-gradient(rgba(255,255,255,.35),rgba(255,255,255,.35)),linear-gradient(90deg,rgba(255,255,255,.35),rgba(255,255,255,.35)),linear-gradient(90deg,rgba(255,255,255,.35),rgba(255,255,255,.35));background-size:100% 1px,100% 1px,1px 100%,1px 100%;background-repeat:no-repeat;background-position:0 33.33%,0 66.66%,33.33% 0,66.66% 0;"));
-    /* 위 버튼 */
-    const mkTop = (txt, css) => { const b = el("button", "position:absolute;top:12px;width:42px;height:42px;border:0;border-radius:21px;background:rgba(30,30,32,.72);color:#fff;font:700 18px sans-serif;pointer-events:auto;" + css, txt); b.type = "button"; root.appendChild(b); return b; };
-    const closeB = mkTop("✕", "left:12px;");
-    const gridB = mkTop("▦", "right:12px;");
-    /* 배율 */
-    const zoomRow = root.appendChild(el("div", "position:absolute;display:flex;gap:6px;pointer-events:auto;background:rgba(0,0,0,.35);border-radius:22px;padding:4px;"));
-    let zoom = 1;
-    const zBtns = ZOOMS.map((z) => { const b = el("button", "min-width:40px;height:36px;border:0;border-radius:18px;background:transparent;color:#fff;font:700 14px sans-serif;", z === 0.5 ? ".5" : String(z)); b.type = "button"; b.addEventListener("click", () => { zoom = z; applyZoom(); }); zoomRow.appendChild(b); return b; });
-    /* 아래(또는 오른쪽) 조작 패널 */
-    const panel = root.appendChild(el("div", "position:absolute;background:#000;pointer-events:auto;display:flex;flex-direction:column;gap:10px;padding:12px 14px;box-sizing:border-box;"));
-    const tabs = panel.appendChild(el("div", "display:flex;gap:6px;justify-content:center;flex:none;"));
-    const chips = panel.appendChild(el("div", "flex:none;display:flex;gap:8px;overflow:auto;-webkit-overflow-scrolling:touch;padding:2px;"));
-    const shutRow = panel.appendChild(el("div", "flex:none;display:flex;align-items:center;justify-content:space-around;margin-top:auto;"));
-    const thumb = el("button", "width:52px;height:52px;border-radius:26px;border:2px solid #444;background:#222 center/cover no-repeat;padding:0;color:#aaa;font:700 20px sans-serif;", "");
-    const shut = el("button", "width:72px;height:72px;border-radius:36px;border:4px solid #bbb;background:#fff;padding:0;box-shadow:0 0 0 2px #000 inset;");
-    const flipB = el("button", "width:52px;height:52px;border-radius:26px;border:0;background:#1c1c1e;color:#fff;font:700 22px sans-serif;", "🔄");
-    thumb.type = shut.type = flipB.type = "button"; thumb.setAttribute("aria-label", "사진첩"); shut.setAttribute("aria-label", "찰칵"); flipB.setAttribute("aria-label", "시점 바꾸기");
-    shutRow.append(thumb, shut, flipB);
+
+    /* 위쪽 설정 막대 */
+    const panel = ui.appendChild(el("div", "position:absolute;top:8px;left:50%;transform:translateX(-50%);width:min(94vw,430px);background:rgba(0,0,0,.62);border-radius:16px;padding:6px;box-sizing:border-box;pointer-events:auto;display:flex;flex-direction:column;gap:6px;"));
+    const tabsRow = panel.appendChild(el("div", "display:flex;gap:5px;align-items:center;"));
+    const chips = panel.appendChild(el("div", "display:flex;gap:7px;overflow-x:auto;-webkit-overflow-scrolling:touch;padding:1px 1px 3px;"));
+    const gridB = el("button", "flex:none;width:34px;height:32px;border:0;border-radius:11px;background:#2a2a2d;color:#fff;font:700 15px sans-serif;", "▦");
+    const closeB = el("button", "flex:none;width:34px;height:32px;border:0;border-radius:11px;background:#3a2a2a;color:#fff;font:700 15px sans-serif;", "✕");
+    gridB.type = closeB.type = "button"; closeB.setAttribute("aria-label", "카메라 닫기"); gridB.setAttribute("aria-label", "격자");
+
+    /* 오른쪽 가운데: 셔터 + 마지막 사진 */
+    const side = ui.appendChild(el("div", "position:absolute;right:14px;top:50%;transform:translateY(-50%);display:flex;flex-direction:column;align-items:center;gap:12px;pointer-events:auto;"));
+    const shut = el("button", "width:68px;height:68px;border-radius:34px;border:4px solid rgba(255,255,255,.85);background:#fff;padding:0;box-shadow:0 2px 10px rgba(0,0,0,.5),0 0 0 2px rgba(0,0,0,.35) inset;");
+    const thumb = el("button", "width:46px;height:46px;border-radius:23px;border:2px solid rgba(255,255,255,.7);background:#333 center/cover no-repeat;padding:0;color:#ccc;font:700 18px sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.45);", "🖼");
+    shut.type = thumb.type = "button"; shut.setAttribute("aria-label", "찰칵"); thumb.setAttribute("aria-label", "사진첩");
+    side.append(shut, thumb);
     const flash = root.appendChild(el("div", "position:absolute;inset:0;background:#fff;opacity:0;pointer-events:none;"));
-    document.body.appendChild(root);
+    document.body.append(root, ui);
 
-    let tab = "f", win_ = { x: 0, y: 0, w: 100, h: 100 }, dead = false, raf = 0;
-    /* 영상 자리(구멍)를 어두운 면으로 막아요: 뷰파인더와 사진에서 하늘이 비치지 않게 */
+    /* 영상 자리(구멍)는 사진을 찍는 순간에만 어두운 면으로 막아요 (평소에는 영상이 그대로 보여요) */
     const holeMesh = scene.children.find((o) => o.material && o.material.transparent && o.material.blending === THREE.NoBlending);
-    const holeOld = holeMesh ? { o: holeMesh.material.opacity, c: holeMesh.material.color.getHex() } : null;
-    if (holeMesh) { holeMesh.material.opacity = 1; holeMesh.material.color.setHex(HOLE_COLOR); }
-    cam = { root, close: () => { dead = true; cancelAnimationFrame(raf); root.remove(); camera.zoom = 1; camera.updateProjectionMatrix(); if (holeMesh) { holeMesh.material.opacity = holeOld.o; holeMesh.material.color.setHex(holeOld.c); } cam = null; } };
+    const holeSet = (on) => { if (!holeMesh) return; if (on) { holeMesh._o = holeMesh.material.opacity; holeMesh._c = holeMesh.material.color.getHex(); holeMesh.material.opacity = 1; holeMesh.material.color.setHex(HOLE_COLOR); } else if (holeMesh._o !== undefined) { holeMesh.material.opacity = holeMesh._o; holeMesh.material.color.setHex(holeMesh._c); holeMesh._o = undefined; } };
 
-    const applyZoom = () => {
-      camera.zoom = zoom; camera.updateProjectionMatrix();
-      zBtns.forEach((b, i) => { const on = ZOOMS[i] === zoom; b.style.background = on ? "rgba(60,60,62,.9)" : "transparent"; b.style.color = on ? YEL : "#fff"; });
-    };
+    let tab = "f", zoom = 1, win_ = { x: 0, y: 0, w: innerWidth, h: innerHeight }, dead = false;
     const myName = () => ctx.getMyName() || "관객";
+    const close = () => {
+      if (dead) return; dead = true;
+      removeEventListener("resize", layout);
+      if (thumbUrl) URL.revokeObjectURL(thumbUrl);
+      holeSet(false); gameCv.style.filter = "";
+      camera.zoom = 1; camera.updateProjectionMatrix();
+      root.remove(); ui.remove(); cam = null;
+    };
+    cam = { close };
 
-    /* 배치: 세로 화면이면 패널이 아래, 가로 화면이면 오른쪽 */
-    const layout = () => {
-      const iw = innerWidth, ih = innerHeight, port = iw < ih;
-      const pw = port ? iw : Math.min(230, Math.round(iw * 0.26)), ph = port ? 232 : ih;
-      const av = port ? { x: 0, y: 0, w: iw, h: ih - ph } : { x: 0, y: 0, w: iw - pw, h: ih };
-      const r = RATIOS[set.r].r;
-      let w = av.w, h = av.h;
-      if (r) { w = Math.min(av.w, av.h * r); h = w / r; }
+    const applyZoom = () => { camera.zoom = zoom; camera.updateProjectionMatrix(); };
+    /* 사진으로 잘리는 영역 (비율에 맞춰 화면 가운데) */
+    function layout() {
+      const iw = innerWidth, ih = innerHeight, r = RATIOS[set.r].r;
+      let w = iw, h = ih;
+      if (r) { w = Math.min(iw, ih * r); h = w / r; }
       w = Math.round(w); h = Math.round(h);
-      const x = Math.round(av.x + (av.w - w) / 2), y = Math.round(av.y + (av.h - h) / 2);
+      const x = Math.round((iw - w) / 2), y = Math.round((ih - h) / 2);
       win_ = { x, y, w, h };
       Object.assign(win.style, { left: x + "px", top: y + "px", width: w + "px", height: h + "px" });
       const sm = (m, l, t, ww, hh) => Object.assign(m.style, { left: l + "px", top: t + "px", width: Math.max(0, ww) + "px", height: Math.max(0, hh) + "px" });
-      sm(masks[0], 0, 0, iw, y); sm(masks[1], 0, y + h, iw, ih - y - h); sm(masks[2], 0, y, x, h); sm(masks[3], x + w, y, iw - x - w, h);
-      Object.assign(panel.style, { left: port ? "0px" : (iw - pw) + "px", top: port ? (ih - ph) + "px" : "0px", width: pw + "px", height: ph + "px", overflowY: "auto" });
-      chips.style.flexWrap = port ? "nowrap" : "wrap"; chips.style.overflowX = port ? "auto" : "hidden";
-      zoomRow.style.left = Math.round(x + w / 2) + "px"; zoomRow.style.transform = "translateX(-50%)"; zoomRow.style.top = (y + 9) + "px";
-      closeB.style.top = (y + 12) + "px"; closeB.style.left = (x + 12) + "px"; gridB.style.top = (y + 12) + "px"; gridB.style.right = (iw - x - w + 12) + "px";
-      const dpr = Math.min(devicePixelRatio || 1, 1.5);
-      vf.width = Math.round(w * dpr); vf.height = Math.round(h * dpr);
+      sm(dims[0], 0, 0, iw, y); sm(dims[1], 0, y + h, iw, ih - y - h); sm(dims[2], 0, y, x, h); sm(dims[3], x + w, y, iw - x - w, h);
       fx.width = Math.round(w * 2); fx.height = Math.round(h * 2);
       redrawFx();
-    };
-    const redrawFx = () => {
+    }
+    function redrawFx() {
       const c = fx.getContext("2d"); c.clearRect(0, 0, fx.width, fx.height);
       drawFx(c, fx.width, fx.height, FILTERS[set.f], FRAMES[set.fr].k, myName(), stampOf(ctx.serverNow()));
-      vf.style.filter = cssFilter(FILTERS[set.f]);
-    };
+      gameCv.style.filter = cssFilter(FILTERS[set.f]);        /* 필터는 게임 화면에 바로 입혀서 미리 보여요 */
+    }
 
-    /* 위쪽 탭 + 칩 */
-    const TABS = [["f", "필터"], ["fr", "프레임"], ["r", "비율"]];
-    const tabBtns = TABS.map(([k, n]) => { const b = el("button", "border:0;border-radius:15px;padding:7px 14px;background:#1c1c1e;color:#fff;font:700 13px sans-serif;", n); b.type = "button"; b.addEventListener("click", () => { tab = k; renderChips(); }); tabs.appendChild(b); return b; });
-    const renderChips = () => {
-      tabBtns.forEach((b, i) => { const on = TABS[i][0] === tab; b.style.background = on ? "#3a3a3c" : "#1c1c1e"; b.style.color = on ? YEL : "#fff"; });
+    /* 탭 + 칩 */
+    const TABS = [["f", "필터"], ["fr", "프레임"], ["r", "비율"], ["z", "배율"]];
+    const tabBtns = TABS.map(([k, n]) => { const b = el("button", "flex:1;height:32px;border:0;border-radius:11px;background:#2a2a2d;color:#fff;font:700 13px sans-serif;", n); b.type = "button"; b.addEventListener("click", () => { tab = k; renderChips(); }); tabsRow.appendChild(b); return b; });
+    tabsRow.append(gridB, closeB);
+    function renderChips() {
+      tabBtns.forEach((b, i) => { const on = TABS[i][0] === tab; b.style.background = on ? "#4a4a4e" : "#2a2a2d"; b.style.color = on ? YEL : "#fff"; });
       chips.textContent = "";
-      const list = tab === "f" ? FILTERS : tab === "fr" ? FRAMES : RATIOS;
-      const cur = tab === "f" ? set.f : tab === "fr" ? set.fr : set.r;
-      list.forEach((it, i) => {
-        const b = el("button", `flex:none;border:2px solid ${i === cur ? YEL : "#333"};border-radius:12px;background:#1c1c1e;color:${i === cur ? YEL : "#ddd"};font:700 12.5px sans-serif;padding:8px 11px;`, it.n);
+      const list = tab === "f" ? FILTERS.map((f) => f.n) : tab === "fr" ? FRAMES.map((f) => f.n) : tab === "r" ? RATIOS.map((f) => f.n) : ZOOMS.map((z) => (z === 0.5 ? "0.5×" : z + "×"));
+      const cur = tab === "f" ? set.f : tab === "fr" ? set.fr : tab === "r" ? set.r : ZOOMS.indexOf(zoom);
+      list.forEach((name, i) => {
+        const b = el("button", `flex:none;border:2px solid ${i === cur ? YEL : "#444"};border-radius:12px;background:#1c1c1e;color:${i === cur ? YEL : "#ddd"};font:700 12.5px sans-serif;padding:6px 11px;`, name);
         b.type = "button";
         b.addEventListener("click", () => {
+          if (tab === "z") { zoom = ZOOMS[i]; applyZoom(); renderChips(); return; }
           if (tab === "f") set.f = i; else if (tab === "fr") set.fr = i; else set.r = i;
           saveSet(); renderChips(); if (tab === "r") layout(); else redrawFx();
         });
         chips.appendChild(b);
       });
-    };
+    }
     gridB.addEventListener("click", () => { set.g = !set.g; saveSet(); grid.style.display = set.g ? "block" : "none"; });
     grid.style.display = set.g ? "block" : "none";
-    closeB.addEventListener("click", () => cam && cam.close());
-    flipB.addEventListener("click", () => { const b = document.getElementById("viewBtn"); if (b) b.click(); });
-    addEventListener("resize", onResize);
-    function onResize() { if (dead) { removeEventListener("resize", onResize); return; } layout(); }
-    const oc = cam.close; cam.close = () => { removeEventListener("resize", onResize); oc(); };
+    closeB.addEventListener("click", close);
+    addEventListener("resize", layout);
 
-    /* 실시간 뷰파인더: 게임 화면을 잘라서 복사 */
+    /* 사진 한 장 만들기: 지금 장면을 다시 그린 뒤 잘라서 복사 */
     const srcRect = () => {
-      const src = renderer.domElement, r = src.getBoundingClientRect();
-      const kx = src.width / (r.width || innerWidth), ky = src.height / (r.height || innerHeight);
-      return { src, sx: (win_.x - r.left) * kx, sy: (win_.y - r.top) * ky, sw: win_.w * kx, sh: win_.h * ky };
+      const r = gameCv.getBoundingClientRect();
+      const kx = gameCv.width / (r.width || innerWidth), ky = gameCv.height / (r.height || innerHeight);
+      return { sx: (win_.x - r.left) * kx, sy: (win_.y - r.top) * ky, sw: win_.w * kx, sh: win_.h * ky };
     };
     const drawView = (c, W, H) => {
-      renderer.render(scene, camera);                          /* 바로 지금 장면을 다시 그린 뒤 복사해야 화면이 비지 않아요 */
-      const { src, sx, sy, sw, sh } = srcRect();
+      renderer.render(scene, camera);
+      const { sx, sy, sw, sh } = srcRect();
       c.save(); c.scale(W / win_.w, H / win_.h); c.translate(-win_.x, -win_.y);
       paintSky(c, innerWidth, innerHeight);
       c.restore();
-      c.drawImage(src, sx, sy, sw, sh, 0, 0, W, H);
+      c.drawImage(gameCv, sx, sy, sw, sh, 0, 0, W, H);
     };
-    let lastT = 0;
-    const loop = (t) => {
-      if (dead) return;
-      raf = requestAnimationFrame(loop);
-      if (t - lastT < 40) return;                              /* 초당 약 24번만 */
-      lastT = t;
-      try { drawView(vf.getContext("2d"), vf.width, vf.height); } catch (e) {}
+    let shooting = false, thumbUrl = "", lastId = null;
+    const setThumb = (rec) => {
+      if (thumbUrl) URL.revokeObjectURL(thumbUrl);
+      if (!rec) { thumbUrl = ""; thumb.style.backgroundImage = ""; thumb.textContent = "🖼"; lastId = null; return; }
+      thumbUrl = URL.createObjectURL(rec.blob); lastId = rec.id; thumb.textContent = "";
+      thumb.style.backgroundImage = `url(${thumbUrl})`;
     };
-
-    /* 찍기 */
-    let shooting = false;
     shut.addEventListener("click", async () => {
       if (shooting) return; shooting = true;
       try {
@@ -343,14 +331,15 @@ export function init(ctx) {
         const W = Math.round(sw * k), H = Math.round(sh * k);
         const cv = document.createElement("canvas"); cv.width = W; cv.height = H;
         const c = cv.getContext("2d");
-        drawView(c, W, H);                                     /* 지금 이 순간 장면을 다시 그려서 복사 */
+        holeSet(true);
+        try { drawView(c, W, H); } finally { holeSet(false); }
         applyFilter(cv, FILTERS[set.f]);
         const now = ctx.serverNow();
         drawFx(c, W, H, FILTERS[set.f], FRAMES[set.fr].k, myName(), stampOf(now));
         const blob = await new Promise((res) => cv.toBlob(res, "image/jpeg", 0.88));
         if (!blob) throw new Error("no blob");
         const rec = { id: now + "_" + Math.random().toString(36).slice(2, 6), t: now, blob };
-        flash.style.transition = "none"; flash.style.opacity = "0.85";
+        flash.style.transition = "none"; flash.style.opacity = "0.8";
         requestAnimationFrame(() => { flash.style.transition = "opacity .35s"; flash.style.opacity = "0"; });
         const persisted = await addPhoto(rec);
         setThumb(rec);
@@ -359,18 +348,9 @@ export function init(ctx) {
       } catch (e) { console.log("사진 오류", e); toast("사진을 찍지 못했어요"); }
       shooting = false;
     });
-    let thumbUrl = "", lastId = null;
-    const setThumb = (rec) => {
-      if (thumbUrl) URL.revokeObjectURL(thumbUrl);
-      if (!rec) { thumbUrl = ""; thumb.style.backgroundImage = ""; thumb.textContent = "🖼"; lastId = null; return; }
-      thumbUrl = URL.createObjectURL(rec.blob); lastId = rec.id; thumb.textContent = "";
-      thumb.style.backgroundImage = `url(${thumbUrl})`;
-    };
-    thumb.addEventListener("click", () => { pendingDetail = lastId; cam && cam.close(); ctx.openPhone(); ctx.showView("pg"); });
-    const closeOrig = cam.close; cam.close = () => { if (thumbUrl) URL.revokeObjectURL(thumbUrl); closeOrig(); };
+    thumb.addEventListener("click", () => { pendingDetail = lastId; close(); ctx.openPhone(); ctx.showView("pg"); });
 
     layout(); renderChips(); applyZoom();
-    raf = requestAnimationFrame(loop);
     listPhotos().then((l) => setThumb(l[0] || null));
   }
   function closeCam() { if (cam) cam.close(); }
