@@ -37,11 +37,11 @@ const UP = { r0: 50, rows: 13, depth: 0.85, rise: 0.5 };         /* 3층 객석 
 const UP_END = UP.r0 + UP.rows * UP.depth, UP_TOP = UP.rows * UP.rise;
 const R_WALL = 62, WALL_H = 20, DOME_H = 10;
 const GATE = 0.1, STEP_UP = 0.6, R_MAX = 140;
-const MAIN = { cx: 0, cz: -29, hw: 18, hd: 5, top: FLOOR_Y + 1.6 };      /* 메인 무대 36m x 10m, 높이 1.6m */
-const RUNWAY = { cx: 0, cz: -15, hw: 2.5, hd: 9, top: FLOOR_Y + 1.5 };   /* 런웨이 5m x 18m */
-const TBAR = { cx: 0, cz: -4, hw: 10, hd: 2, top: FLOOR_Y + 1.5 };       /* 끝 무대 20m x 4m */
+const MAIN = { cx: 0, cz: -30, hw: 21, hd: 6, top: FLOOR_Y + 1.6 };      /* 메인 무대 42m x 12m, 높이 1.6m */
+const RUNWAY = { cx: 0, cz: -8, hw: 3.5, hd: 16, top: FLOOR_Y + 1.5 };   /* 돌출무대(런웨이) 7m x 32m */
+const TBAR = { cx: 0, cz: 11.5, hw: 12, hd: 3.5, top: FLOOR_Y + 1.5 };   /* 끝 무대(T) 24m x 7m */
 const PLATFORMS = [MAIN, RUNWAY, TBAR];
-const SCREEN_W = 24, SCREEN_H = SCREEN_W * 9 / 16;
+const SCREEN_W = 30, SCREEN_H = SCREEN_W * 9 / 16;
 const SCREEN_POS = [0, MAIN.top + 0.6 + SCREEN_H / 2, MAIN.cz - MAIN.hd - 0.3];
 const VID_PX_W = 960, VID_PX_H = 540;
 
@@ -261,19 +261,19 @@ for (const p of PLATFORMS) {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
     m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, FLOOR_Y + 0.05, (z0 + z1) / 2); scene.add(m);
   };
-  zone(-19, -6, -23, -11, "L"); zone(6, 19, -23, -11, "U");
-  zone(-9, -0.6, 1, 10, "C"); zone(0.6, 9, 1, 10, "Y");
+  zone(-20, -5.6, -22, -6, "L"); zone(5.6, 20, -22, -6, "U");
+  zone(-12.5, -0.6, 17, 28, "C"); zone(0.6, 12.5, 17, 28, "Y");
 }
 /* 트러스 */
-for (const z of [-33, -30, -27, -25]) box(0, 14.5, z, 40, 0.6, 0.6, 0x5b6068);
-for (const x of [-18, -9, 0, 9, 18]) box(x, 15.2, -29, 0.6, 0.6, 10, 0x5b6068);
+for (const z of [-35, -32, -29, -26]) box(0, 14.5, z, 46, 0.6, 0.6, 0x5b6068);
+for (const x of [-21, -10.5, 0, 10.5, 21]) box(x, 15.2, MAIN.cz, 0.6, 0.6, 12, 0x5b6068);
 
 /* 스크린 */
 const screenDark = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W + 0.6, SCREEN_H + 0.6), mat(0x050505));
 screenDark.position.set(SCREEN_POS[0], SCREEN_POS[1], SCREEN_POS[2] - 0.05);
 scene.add(screenDark);
 {
-  const pw = 8;
+  const pw = 10;
   for (const s of [-1, 1]) {
     box(s * (SCREEN_W / 2 + 0.3 + pw / 2), SCREEN_POS[1], SCREEN_POS[2] - 0.05, pw, SCREEN_H + 0.6, 0.4, 0x0b0b0e);
   }
