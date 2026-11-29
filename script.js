@@ -913,6 +913,7 @@ try { buildCustomUI(); } catch (e) { console.log("꾸미기 UI 오류", e); }
 const CHAT_MAX = 60;
 const chatRef = ref(db, `rooms/${ROOM}/chat`);
 const chatLog = [];
+let tkOpen = null;                                              /* 지금 크게 보는 티켓 {d, type} */
 let chatUnread = 0, phoneOpen = false, phoneView = "home", lastChatSend = 0, lastChatText = "";
 const PH = {};
 const mk = (tag, css, text) => {
@@ -984,7 +985,7 @@ function showView(v) {
   PH.chat.style.display = v === "chat" ? "flex" : "none";
   PH.ticket.style.display = v === "ticket" ? "flex" : "none";
   PH.me.style.display = v === "me" ? "flex" : "none";
-  if (v === "ticket") renderTickets();
+  if (v === "ticket") { tkOpen = null; renderTickets(); }
   if (v === "me") renderMe();
   if (v === "chat") { chatUnread = 0; setBadge(); renderChat(); }
 }
@@ -1303,13 +1304,32 @@ function renderTickets() {
   if (!PH.tlist) return;
   PH.tlist.textContent = "";
   const all = loadTickets(), today = todayKey();
+  /* 크게 보기: 티켓 카드 (누르면 뒤집힘) */
+  if (tkOpen && all[tkOpen.d] && all[tkOpen.d][tkOpen.type]) {
+    const back = mk("button", "border:0;background:none;color:#4d96ff;font:700 14px sans-serif;padding:8px 2px;", "← 목록으로");
+    back.type = "button";
+    back.addEventListener("click", () => { tkOpen = null; renderTickets(); });
+    PH.tlist.appendChild(back);
+    PH.tlist.appendChild(ticketCard(tkOpen.d, tkOpen.type, all[tkOpen.d][tkOpen.type], tkOpen.d === today));
+    PH.tlist.appendChild(mk("div", "font:12px sans-serif;color:#889;text-align:center;margin-bottom:10px;", "카드를 누르면 뒤집혀요"));
+    return;
+  }
+  tkOpen = null;
+  /* 목록: 간단히 한 줄씩 */
   const dates = Object.keys(all).sort().reverse();
   let n = 0;
   for (const d of dates) for (const type of ["standing", "seat"]) {
-    const t = all[d][type]; if (!t) continue;
-    if (!n) PH.tlist.appendChild(mk("div", "font:12px sans-serif;color:#889;text-align:center;margin-top:6px;", "카드를 누르면 뒤집혀요"));
-    n++;
-    PH.tlist.appendChild(ticketCard(d, type, t, d === today));
+    const t = all[d][type]; if (!t) continue; n++;
+    const row = mk("div", `display:flex;align-items:center;background:#fff;border-radius:14px;margin:8px 0;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.15);cursor:pointer;${d === today ? "" : "opacity:.65;"}`);
+    row.appendChild(mk("div", `align-self:stretch;width:10px;background:${type === "standing" ? "#4d96ff" : "#ffb84d"};`));
+    const body = mk("div", "padding:10px 12px;flex:1;min-width:0;");
+    body.appendChild(mk("div", "font:700 15px sans-serif;color:#222;", TYPE_NAME[type] + " 티켓"));
+    body.appendChild(mk("div", "font:12px sans-serif;color:#667;margin-top:3px;", `${d}${d === today ? "  ·  오늘" : ""}`));
+    body.appendChild(mk("div", "font:600 12px monospace;color:#99a;margin-top:2px;", "No. " + t.no));
+    row.appendChild(body);
+    row.appendChild(mk("div", "flex:none;padding:0 14px;font:700 20px sans-serif;color:#bbc;", "›"));
+    row.addEventListener("click", () => { tkOpen = { d, type }; renderTickets(); PH.tlist.scrollTop = 0; });
+    PH.tlist.appendChild(row);
   }
   if (!n) PH.tlist.appendChild(mk("div", "font:13px sans-serif;color:#889;text-align:center;padding:30px 10px;", "받은 티켓이 없어요. 티켓 부스에서 받아 보세요."));
 }
