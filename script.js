@@ -3,7 +3,8 @@ import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/fireba
 import { getAuth, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import {
   getDatabase, ref, set, onValue, onDisconnect, remove,
-  runTransaction, serverTimestamp, push, query, limitToLast, onChildAdded
+  runTransaction, serverTimestamp, push, query, limitToLast, onChildAdded,
+  get, orderByChild, endAt, limitToFirst
 } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 /* ============ 1. 설정 ============ */
@@ -717,12 +718,59 @@ document.querySelectorAll("#emotes [data-emote]").forEach((b) => {
   });
 });
 
+/* ============ 9.5 닉네임 / 채팅 규칙 (금지어, 사칭 방지, 오래된 메시지 정리) ============ */
+/* ▼ 금지어 목록: 여기에 단어를 추가/삭제하면 돼요 (띄어쓰기·특수문자·반복 글자를 넣어 피해 가는 것도 같이 잡아요) */
+const BAD_WORDS = [
+  "씨발", "시발", "씨빨", "시빨", "씨팔", "시팔", "씨벌", "시벌", "씹새", "씹창", "씹년", "씹놈", "병신", "븅신", "빙신", "개새끼", "개색", "새꺄", "색갸",
+  "좆", "좇", "존나", "지랄", "염병", "엠창", "앰창", "느금", "니미", "니애미", "니엄마", "미친놈", "미친년", "걸레", "창녀", "창년",
+  "보지", "자지", "섹스", "섹파", "야동", "딸딸이", "후장", "한남충", "김치녀", "된장녀", "맘충", "틀딱", "급식충", "일베", "짱깨", "쪽바리", "깜둥이",
+  "ㅅㅂ", "ㅆㅂ", "ㅂㅅ", "ㅈㄹ", "ㅄ", "ㅈㄴ", "ㅁㅊ",
+  "fuck", "shit", "bitch", "asshole", "dick", "pussy", "cunt", "nigger", "nigga", "faggot", "whore", "slut", "porn"
+];
+/* 운영진/스태프를 사칭하는 닉네임은 못 쓰게 막아요 */
+const RESERVED_NAMES = ["관리자", "운영자", "운영진", "스태프", "경비", "공지", "시스템", "admin", "administrator", "staff", "system", "moderator"];
+const normText = (str) => String(str || "").toLowerCase().replace(/[\uFF01-\uFF5E]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0xFEE0)).replace(/[^가-힣ㄱ-ㅎㅏ-ㅣa-z0-9]/g, "");
+const squash = (str) => str.replace(/(.)\1+/g, "$1");
+const BAD_N = BAD_WORDS.map((w) => squash(normText(w)));
+const RES_N = RESERVED_NAMES.map((w) => normText(w));
+function hasBad(str) {
+  const t = squash(normText(str));
+  if (!t) return false;
+  return BAD_N.some((w) => w && t.includes(w));
+}
+const NICK_MAX = 20;
+const LINK_RE = /(https?:\/\/|www\.|[a-z0-9-]+\.(com|net|kr|io|me|co|ly|gg)\b)/i;
+/* 닉네임 검사: 문제 없으면 null, 있으면 이유 문구 */
+function nickProblem(nm) {
+  if (!nm) return "닉네임을 입력해 주세요";
+  if (Array.from(nm).length > NICK_MAX) return `닉네임은 ${NICK_MAX}자 이내로 해 주세요`;
+  if (hasBad(nm)) return "사용할 수 없는 표현이 들어 있어요";
+  const t = normText(nm);
+  if (RES_N.some((w) => t === w || t.includes(w))) return "운영진을 사칭하는 닉네임은 쓸 수 없어요";
+  return null;
+}
+/* 눈에 안 보이는 글자/제어문자를 지우고, 공백을 정리하고, 20자(이모지도 1자)로 자름 */
+const tidyNick = (v) => Array.from(String(v || "").replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2064\ufeff]/g, "").replace(/\s+/g, " ").trim()).slice(0, NICK_MAX).join("");
+/* 남이 보낸 닉네임/메시지가 규칙에 어긋나면 가려서 보여줘요 */
+const cleanName = (n) => { const v = tidyNick(n); return (!v || hasBad(v) || RES_N.some((w) => normText(v).includes(w))) ? "관객" : v; };
+const cleanMsg = (m) => hasBad(m) ? "(부적절한 표현이 가려졌어요)" : m;
+const CHAT_TTL = 24 * 3600 * 1000;                              /* 24시간 지난 메시지는 안 보여주고 서버에서도 지움 */
+setInterval(() => { if (inGame) cleanupOldChat(); }, 20 * 60 * 1000);
+async function cleanupOldChat() {
+  try {
+    const cutoff = serverNow() - CHAT_TTL - 5 * 60 * 1000;
+    const snap = await get(query(chatRef, orderByChild("t"), endAt(cutoff), limitToFirst(100)));
+    const keys = []; snap.forEach((c) => { keys.push(c.key); });
+    if (keys.length) await Promise.allSettled(keys.map((k) => remove(ref(db, `rooms/${ROOM}/chat/${k}`))));
+  } catch (e) { console.log("오래된 채팅 정리 실패(규칙 확인)", e); }
+}
+
 /* ============ 10. 온라인 플레이어 ============ */
 const remotes = {};
 let lastPlayers = {};
 const sigOf = (d) => [d.name, d.c, d.hc, d.f, d.b, d.h].join("|");
 function spawnRemote(d) {
-  const g = makeAvatar(d.name || "관객", {
+  const g = makeAvatar(cleanName(d.name) || "관객", {
     shirt: hexOf(d.c, "#ffffff"), hair: hexOf(d.hc, "#4a3426"),
     face: d.f | 0, blush: !!d.b, hs: d.h | 0
   });
@@ -850,7 +898,7 @@ try { buildCustomUI(); } catch (e) { console.log("꾸미기 UI 오류", e); }
 const CHAT_MAX = 60;
 const chatRef = ref(db, `rooms/${ROOM}/chat`);
 const chatLog = [];
-let chatUnread = 0, phoneOpen = false, phoneView = "home", lastChatSend = 0;
+let chatUnread = 0, phoneOpen = false, phoneView = "home", lastChatSend = 0, lastChatText = "";
 const PH = {};
 const mk = (tag, css, text) => {
   const e = document.createElement(tag);
@@ -933,6 +981,10 @@ async function sendChat() {
   if (!text || !inGame || !myId) return;
   const n = Date.now();
   if (n - lastChatSend < 1000) { toast("조금 천천히 보내 주세요"); return; }
+  if (hasBad(text)) { toast("사용할 수 없는 표현이 들어 있어요"); return; }
+  if (LINK_RE.test(text)) { toast("링크는 보낼 수 없어요"); return; }
+  if (text === lastChatText && n - lastChatSend < 10000) { toast("같은 말을 계속 보낼 수 없어요"); return; }
+  lastChatText = text;
   lastChatSend = n;
   PH.input.value = "";
   try {
@@ -1001,9 +1053,10 @@ function buildMeView() {
 
   /* 닉네임 */
   const nb = meRow("닉네임");
-  const nr = meInputRow(10, "닉네임 (10자 이내)", (val) => {
-    const nm = val.trim().slice(0, 10);
-    if (!nm) { toast("닉네임을 입력해 주세요"); return; }
+  const nr = meInputRow(NICK_MAX, "닉네임 (20자 이내)", (val) => {
+    const nm = tidyNick(val);
+    const pb = nickProblem(nm);
+    if (pb) { toast(pb); return; }
     myName = nm; sendState(true); renderMe(); toast("닉네임을 바꿨어요 (이미 받은 티켓은 그대로예요)");
   });
   ME.nick = nr.inp; nb.appendChild(nr.row); body.appendChild(nb);
@@ -1173,7 +1226,8 @@ ready.then(() => {
   onChildAdded(query(chatRef, limitToLast(CHAT_MAX)), (snap) => {
     const v = snap.val();
     if (!v || typeof v.m !== "string") return;
-    const msg = { k: snap.key, u: v.u, n: String(v.n || "관객").slice(0, 12), m: v.m.slice(0, 100), t: v.t || serverNow() };
+    const msg = { k: snap.key, u: v.u, n: cleanName(v.n), m: cleanMsg(v.m.slice(0, 100)), t: v.t || serverNow() };
+    if (serverNow() - msg.t > CHAT_TTL) return;                  /* 너무 오래된 메시지는 건너뜀 */
     chatLog.push(msg);
     if (chatLog.length > CHAT_MAX) chatLog.shift();
     try { onChat(msg); } catch (e) { console.log("채팅 표시 오류", e); }
@@ -1342,8 +1396,10 @@ $("enterBtn").addEventListener("click", async () => {
   entering = true;
   try {
     try { await ready; } catch (e) { toast("서버 연결에 실패했어요. 새로고침 해 주세요."); return; }
-    let nm = ($("nick").value || "").trim().slice(0, 12);
+    let nm = tidyNick($("nick").value);
     if (!nm) nm = "관객" + Math.floor(Math.random() * 900 + 100);
+    const pb = nickProblem(nm);
+    if (pb) { toast(pb); return; }
     myName = nm;
     saveCust();
     Object.assign(me, { x: (Math.random() - 0.5) * 8, y: 0, z: 100, vy: 0, ry: Math.PI, speed: 0, onGround: true });
@@ -1352,6 +1408,7 @@ $("enterBtn").addEventListener("click", async () => {
     avatar.g = makeAvatar("", avatarOpts());
     scene.add(avatar.g);
     inGame = true;
+    setTimeout(cleanupOldChat, 3000 + Math.random() * 5000);   /* 오래된 채팅 정리 */
     document.body.classList.add("in");
     $("enter").style.display = "none";
     $("viewBtn").textContent = firstPerson ? "1인칭" : "3인칭";
