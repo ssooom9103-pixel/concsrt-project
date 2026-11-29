@@ -137,7 +137,9 @@ function segTheta(th) {
   const quad = (a, b, c, d, color) => {
     for (const p of [a, b, c, a, c, d]) { pos.push(...p); col.push(color.r, color.g, color.b); }
   };
-  const tread = new THREE.Color(0xa8841a), tread2 = new THREE.Color(0x967418), riser = new THREE.Color(0x5e4a0e);
+  const tread = new THREE.Color(0xe3a52a), tread2 = new THREE.Color(0xd08e1c), riser = new THREE.Color(0x7a5410);   /* 2층: 노란색 */
+  const tread3 = new THREE.Color(0x4a97d2), tread3b = new THREE.Color(0x3a80b8), riser3 = new THREE.Color(0x1f4a70); /* 3층: 파란색 */
+  const CEIL = 4.4, ceilC = new THREE.Color(0x3a3d44), lightC = new THREE.Color(0xfff2c4);
   const stairC = new THREE.Color(0xd9c58a), concC = new THREE.Color(0x6e6a60);
   const sideC = new THREE.Color(0x4a4538), railC = new THREE.Color(0x8a8d93);
   const RAIL_H = 1.1;
@@ -145,12 +147,18 @@ function segTheta(th) {
     const a0 = -Math.PI + k * SEG_D, a1 = a0 + SEG_D, m = a0 + SEG_D / 2;
     if (!standExists(m)) continue;
     const gate = inGate(m), open = inOpening(m);
-    const tc = open ? stairC : (Math.floor((m + Math.PI) / AISLE_STEP) % 2 ? tread2 : tread);
+    const odd = Math.floor((m + Math.PI) / AISLE_STEP) % 2;
+    const tc = open ? stairC : (odd ? tread2 : tread);
+    const tc3 = open ? stairC : (odd ? tread3b : tread3);
+    const edgeL = open && !inOpening(m - SEG_D), edgeR = open && !inOpening(m + SEG_D);   /* 통로 양쪽 끝 */
     /* 2층 (스탠딩 바닥에서 복도까지 올라가는 계단식 객석 / 통로) */
     for (let i = 0; i < LOW.rows; i++) {
       const ra = LOW.r0 + i * LOW.depth, rb = ra + LOW.depth, h = FLOOR_Y + (i + 1) * LOW.rise;
       quad(P(ra, a0, h), P(rb, a0, h), P(rb, a1, h), P(ra, a1, h), tc);
       quad(P(ra, a0, h - LOW.rise), P(ra, a1, h - LOW.rise), P(ra, a1, h), P(ra, a0, h), riser);
+      for (const e of [edgeL ? a0 : null, edgeR ? a1 : null]) {
+        if (e !== null) quad(P(ra, e, h), P(rb, e, h), P(rb, e, h + RAIL_H), P(ra, e, h + RAIL_H), railC);
+      }
     }
     /* 복도 (0m) */
     quad(P(LOW_END, a0, 0), P(UP.r0, a0, 0), P(UP.r0, a1, 0), P(LOW_END, a1, 0), concC);
@@ -161,8 +169,11 @@ function segTheta(th) {
       /* 3층 (복도에서 위로 올라가는 계단식 객석) */
       for (let i = 0; i < UP.rows; i++) {
         const ra = UP.r0 + i * UP.depth, rb = ra + UP.depth, h = (i + 1) * UP.rise;
-        quad(P(ra, a0, h), P(rb, a0, h), P(rb, a1, h), P(ra, a1, h), tc);
-        quad(P(ra, a0, h - UP.rise), P(ra, a1, h - UP.rise), P(ra, a1, h), P(ra, a0, h), riser);
+        quad(P(ra, a0, h), P(rb, a0, h), P(rb, a1, h), P(ra, a1, h), tc3);
+        quad(P(ra, a0, h - UP.rise), P(ra, a1, h - UP.rise), P(ra, a1, h), P(ra, a0, h), riser3);
+        if (open && !gate) for (const e of [edgeL ? a0 : null, edgeR ? a1 : null]) {
+          if (e !== null) quad(P(ra, e, h), P(rb, e, h), P(rb, e, h + RAIL_H), P(ra, e, h + RAIL_H), railC);
+        }
       }
       quad(P(UP_END, a0, UP_TOP), P(R_WALL - 0.2, a0, UP_TOP), P(R_WALL - 0.2, a1, UP_TOP), P(UP_END, a1, UP_TOP), concC);
       /* 입구 길 옆의 벽 */
@@ -174,6 +185,22 @@ function segTheta(th) {
         }
         quad(P(UP_END, e, 0), P(R_WALL - 0.2, e, 0), P(R_WALL - 0.2, e, UP_TOP), P(UP_END, e, UP_TOP), sideC);
       }
+    }
+    /* 스탠딩 바닥과 객석 사이 펜스 (통로 자리만 열려 있음) */
+    if (!open) {
+      const rr = R_FLOOR - 0.4, ro = R_FLOOR;
+      quad(P(rr, a0, FLOOR_Y), P(rr, a1, FLOOR_Y), P(rr, a1, FLOOR_Y + RAIL_H), P(rr, a0, FLOOR_Y + RAIL_H), railC);
+      quad(P(rr, a0, FLOOR_Y + RAIL_H), P(ro, a0, FLOOR_Y + RAIL_H), P(ro, a1, FLOOR_Y + RAIL_H), P(rr, a1, FLOOR_Y + RAIL_H), railC);
+    }
+    /* 복도 천장 (통로 자리는 뚫려 있음) + 조명 띠 */
+    if (!open) {
+      quad(P(LOW_END, a0, CEIL), P(UP.r0, a0, CEIL), P(UP.r0, a1, CEIL), P(LOW_END, a1, CEIL), ceilC);
+      const rm = (LOW_END + UP.r0) / 2;
+      quad(P(rm - 0.35, a0, CEIL - 0.03), P(rm + 0.35, a0, CEIL - 0.03), P(rm + 0.35, a1, CEIL - 0.03), P(rm - 0.35, a1, CEIL - 0.03), lightC);
+    } else if (gate) {
+      quad(P(LOW_END, a0, CEIL), P(R_WALL + 0.4, a0, CEIL), P(R_WALL + 0.4, a1, CEIL), P(LOW_END, a1, CEIL), ceilC);
+      const rm = (UP.r0 + R_WALL) / 2;
+      quad(P(rm - 0.35, a0, CEIL - 0.03), P(rm + 0.35, a0, CEIL - 0.03), P(rm + 0.35, a1, CEIL - 0.03), P(rm - 0.35, a1, CEIL - 0.03), lightC);
     }
     /* 복도 양쪽 난간 (통로 자리만 열려 있음) */
     if (!open) {
@@ -571,6 +598,7 @@ function blocked(x, z) {
   /* 복도 난간: 통로 자리 말고는 못 지나감 */
   if (standExists(th) && !inOpening(th)) {
     if (Math.abs(r - (LOW_END + 0.2)) < 0.55 || Math.abs(r - (UP.r0 - 0.2)) < 0.55) return true;
+    if (Math.abs(r - (R_FLOOR - 0.2)) < 0.55) return true;   /* 스탠딩 펜스 */
   }
   return false;
 }
