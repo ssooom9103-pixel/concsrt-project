@@ -914,6 +914,7 @@ const CHAT_MAX = 60;
 const chatRef = ref(db, `rooms/${ROOM}/chat`);
 const chatLog = [];
 let tkOpen = null;                                              /* 지금 크게 보는 티켓 {d, type} */
+let tkFilter = "all", tkSort = "new";                           /* 티켓 목록: 종류 필터 / 날짜 정렬 */
 let chatUnread = 0, phoneOpen = false, phoneView = "home", lastChatSend = 0, lastChatText = "";
 const PH = {};
 const mk = (tag, css, text) => {
@@ -1315,11 +1316,30 @@ function renderTickets() {
     return;
   }
   tkOpen = null;
-  /* 목록: 간단히 한 줄씩 */
-  const dates = Object.keys(all).sort().reverse();
-  let n = 0;
-  for (const d of dates) for (const type of ["standing", "seat"]) {
-    const t = all[d][type]; if (!t) continue; n++;
+  /* 목록: 간단히 한 줄씩 (종류 필터 + 날짜 정렬) */
+  const items = [];
+  for (const d of Object.keys(all)) for (const type of ["standing", "seat"]) {
+    if (all[d][type]) items.push({ d, type, t: all[d][type] });
+  }
+  const total = items.length;
+  if (total) {
+    const bar = mk("div", "display:flex;gap:6px;flex-wrap:wrap;align-items:center;margin:6px 0 2px;");
+    const chip = (label, on, fn) => {
+      const b = mk("button", `border:0;border-radius:14px;padding:6px 11px;font:700 12px sans-serif;background:${on ? "#4d96ff" : "#e6e9f0"};color:${on ? "#fff" : "#556"};`, label);
+      b.type = "button"; b.addEventListener("click", fn); return b;
+    };
+    for (const [k, label] of [["all", "전체"], ["standing", "스탠딩"], ["seat", "지정석"]])
+      bar.appendChild(chip(label, tkFilter === k, () => { tkFilter = k; renderTickets(); }));
+    bar.appendChild(mk("div", "flex:1;"));
+    bar.appendChild(chip(tkSort === "new" ? "최신순 ↓" : "오래된순 ↑", false, () => { tkSort = tkSort === "new" ? "old" : "new"; renderTickets(); }));
+    PH.tlist.appendChild(bar);
+  }
+  const shown = items.filter((it) => tkFilter === "all" || it.type === tkFilter);
+  shown.sort((x, y) => {
+    const c = x.d < y.d ? -1 : x.d > y.d ? 1 : (x.type === y.type ? 0 : x.type === "standing" ? -1 : 1);
+    return tkSort === "new" ? -c : c;
+  });
+  for (const { d, type, t } of shown) {
     const row = mk("div", `display:flex;align-items:center;background:#fff;border-radius:14px;margin:8px 0;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.15);cursor:pointer;${d === today ? "" : "opacity:.65;"}`);
     row.appendChild(mk("div", `align-self:stretch;width:10px;background:${type === "standing" ? "#4d96ff" : "#ffb84d"};`));
     const body = mk("div", "padding:10px 12px;flex:1;min-width:0;");
@@ -1331,7 +1351,8 @@ function renderTickets() {
     row.addEventListener("click", () => { tkOpen = { d, type }; renderTickets(); PH.tlist.scrollTop = 0; });
     PH.tlist.appendChild(row);
   }
-  if (!n) PH.tlist.appendChild(mk("div", "font:13px sans-serif;color:#889;text-align:center;padding:30px 10px;", "받은 티켓이 없어요. 티켓 부스에서 받아 보세요."));
+  if (!total) PH.tlist.appendChild(mk("div", "font:13px sans-serif;color:#889;text-align:center;padding:30px 10px;", "받은 티켓이 없어요. 티켓 부스에서 받아 보세요."));
+  else if (!shown.length) PH.tlist.appendChild(mk("div", "font:13px sans-serif;color:#889;text-align:center;padding:30px 10px;", `${TYPE_NAME[tkFilter]} 티켓이 없어요.`));
 }
 function checkTicket() {
   const t = loadTickets()[todayKey()] || {};
