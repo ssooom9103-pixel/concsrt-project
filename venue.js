@@ -1,18 +1,20 @@
-/* venue.js — 공연장 외관 / 광장 / 하늘 (KSPO 돔 느낌, 직접 만든 모양) */
+/* venue.js — 공연장 외관 / 광장 / 하늘 (올림픽체조경기장 느낌, 실제 크기 기준: 1칸 = 1m) */
 
 /* 나중에 이미지를 올리면 여기에 경로를 적어요. 예: triangle: "images/triangle.jpg"
    비워 두면 붉은 임시 그림이 보여요.
-   권장 비율(가로:세로) - triangle 1.4:1 / banner 0.38:1(세로로 긴 것) / photo 1.8:1 / ticket 1.8:1 */
+   권장 비율(가로:세로) - triangle 1.6:1 (건물 앞 큰 삼각형) / photo 1.8:1 / ticket 1.8:1 */
 export const IMAGES = {
-  triangle: "",   // 건물 앞 큰 삼각형 속 이미지
-  banner: "",     // 가로등 붉은 깃발
+  triangle: "",   // 건물 입구 위 큰 삼각형 속 이미지
+  banner: "",     // (지금은 안 씀)
   photo: "",      // 포토존 보드
   ticket: "",     // 티켓 안내 이미지
 };
+const PLAZA_R = 140;   // 걸어 다닐 수 있는 광장 반지름 (script.js의 R_MAX와 같게)
 const RED_A = "#c4472c", RED_B = "#6d1616", RED_SOLID = 0x8a2424;   // 붉은색 (나중에 바꾸기)
 
 export function buildExterior(THREE, scene, P) {
   const { R_WALL, WALL_H, GATE, getMe } = P;
+  const CONC_R = R_WALL + 22;   // 건물 앞 회색 콘크리트 폭
   const solids = [];   // 통과 못 하는 것들 (원 또는 회전 상자)
   const step = (name, fn) => { try { fn(); } catch (e) { console.log("외관 오류:", name, e); } };
   let seed = 20261129;
@@ -76,26 +78,37 @@ export function buildExterior(THREE, scene, P) {
     sky.renderOrder = -10; scene.add(sky);
   });
 
-  /* ---------- 바닥: 잔디 + 벽돌 광장 + 붉은 갈색 링 길 ---------- */
+  /* ---------- 바닥: 잔디 + 큰 사각 벽돌 광장 + 건물 앞 회색 콘크리트 ---------- */
   step("바닥", () => {
     const grass = new THREE.Mesh(new THREE.CircleGeometry(380, 64), basic({ color: 0xb7c98c }));
     grass.rotation.x = -Math.PI / 2; grass.position.y = -0.03; scene.add(grass);
 
-    const pave = canvasTex(256, 256, (g, w, h) => {
-      g.fillStyle = "#bdb8aa"; g.fillRect(0, 0, w, h);
-      for (let r = 0; r < 16; r++) {
-        for (let c = -1; c < 8; c++) {
-          const l = 66 + Math.floor(rnd() * 9);
-          g.fillStyle = `hsl(40,9%,${l}%)`;
-          g.fillRect(c * 32 + (r % 2) * 16 + 1, r * 16 + 1, 30, 14);
+    const pave = canvasTex(512, 512, (g, w, h) => {
+      g.fillStyle = "#857a6b"; g.fillRect(0, 0, w, h);
+      const T = 256;
+      for (let ty = 0; ty < 2; ty++) {
+        for (let tx = 0; tx < 2; tx++) {
+          const rust = (tx + ty) % 2 === 1;
+          const base = rust ? [201, 135, 104] : [214, 190, 138];
+          g.save();
+          g.beginPath(); g.rect(tx * T + 2, ty * T + 2, T - 4, T - 4); g.clip();
+          for (let r = 0; r < 16; r++) {
+            for (let c = -1; c < 9; c++) {
+              const d = Math.floor(rnd() * 14) - 7;
+              g.fillStyle = `rgb(${base[0] + d},${base[1] + d},${base[2] + d})`;
+              g.fillRect(tx * T + c * 32 + (r % 2) * 16 + 1, ty * T + r * 16 + 1, 30, 14);
+            }
+          }
+          g.restore();
         }
       }
     }, [23, 23]);
-    const plaza = new THREE.Mesh(new THREE.CircleGeometry(150, 64), basic({ map: pave }));
+    pave.center.set(0.5, 0.5); pave.rotation = Math.PI / 4;
+    const plaza = new THREE.Mesh(new THREE.CircleGeometry(PLAZA_R, 64), basic({ map: pave }));
     plaza.rotation.x = -Math.PI / 2; plaza.position.y = -0.015; scene.add(plaza);
 
-    const ring = new THREE.Mesh(new THREE.RingGeometry(R_WALL + 0.3, R_WALL + 9, 96), basic({ color: 0xb25a42 }));
-    ring.rotation.x = -Math.PI / 2; ring.position.y = 0.01; scene.add(ring);
+    const conc = new THREE.Mesh(new THREE.RingGeometry(R_WALL + 0.3, CONC_R, 96), basic({ color: 0xbebdb8 }));
+    conc.rotation.x = -Math.PI / 2; conc.position.y = 0.01; scene.add(conc);
   });
 
   /* ---------- 건물 바깥 벽 (루버 띠 + 로비 유리) ---------- */
@@ -119,70 +132,61 @@ export function buildExterior(THREE, scene, P) {
     wall.position.y = WALL_H / 2; scene.add(wall);
   });
 
-  /* ---------- 출입구: 위 가림보 + 간판 + 캐노피 ---------- */
+  /* ---------- 출입구: 위 가림보 + 간판 + 작은 캐노피 (문 높이 6m) ---------- */
   step("출입구", () => {
     const gw = 2 * R_WALL * Math.sin(GATE) + 0.4;
     const gz = Math.sqrt(R_WALL * R_WALL - (gw / 2) * (gw / 2));
-    box(scene, 0, 16.5, gz, gw, 11, 1.6, 0x232a33);
-    const sign = new THREE.Mesh(new THREE.PlaneGeometry(gw - 0.8, 1.6), basic({
-      map: canvasTex(1024, 160, (g, w, h) => {
+    box(scene, 0, 13, gz, gw, 14, 1.6, 0x232a33);
+    const sign = new THREE.Mesh(new THREE.PlaneGeometry(gw - 1, 1.4), basic({
+      map: canvasTex(1024, 128, (g, w, h) => {
         g.fillStyle = "#232a33"; g.fillRect(0, 0, w, h);
-        g.fillStyle = "#f2efe6"; g.font = "bold 70px sans-serif";
+        g.fillStyle = "#f2efe6"; g.font = "bold 64px sans-serif";
         g.textAlign = "center"; g.textBaseline = "middle";
-        g.fillText("2-1 GATE  ·  출입구", w / 2, h / 2 + 4);
+        g.fillText("2-1 GATE  ·  출입구", w / 2, h / 2 + 3);
       })
     }));
-    sign.position.set(0, 13.2, gz + 0.85); scene.add(sign);
-    box(scene, 0, 10.4, R_WALL + 4.5, 26, 0.5, 9, 0xe3d7bc);           // 캐노피
-    box(scene, -12.5, 5.1, R_WALL + 8.5, 0.5, 10.2, 0.5, 0xf1eee6);    // 기둥
-    box(scene, 12.5, 5.1, R_WALL + 8.5, 0.5, 10.2, 0.5, 0xf1eee6);
-    solids.push({ x: -12.5, z: R_WALL + 8.5, r: 0.7 }, { x: 12.5, z: R_WALL + 8.5, r: 0.7 });
+    sign.position.set(0, 7.9, gz + 0.85); scene.add(sign);
+    box(scene, 0, 5.6, R_WALL + 3.2, 18, 0.35, 5.5, 0xe3d7bc);          // 캐노피
+    box(scene, -8.5, 2.8, R_WALL + 5.5, 0.5, 5.6, 0.5, 0xf1eee6);       // 기둥
+    box(scene, 8.5, 2.8, R_WALL + 5.5, 0.5, 5.6, 0.5, 0xf1eee6);
+    solids.push({ x: -8.5, z: R_WALL + 5.5, r: 0.6 }, { x: 8.5, z: R_WALL + 5.5, r: 0.6 });
   });
 
-  /* ---------- 건물 앞 큰 삼각형들 ---------- */
+  /* ---------- 건물 앞 큰 삼각형들 (지붕선에 붙은 톱니 모양) ---------- */
   step("삼각형", () => {
-    const zl = (y) => 2.5 + 0.28 * y;                                   // 위로 갈수록 앞으로 기울어짐
-    const group = (theta) => {
-      const g = new THREE.Group();
-      g.position.set(R_WALL * Math.sin(theta), 0, R_WALL * Math.cos(theta));
-      g.rotation.y = theta; scene.add(g); return g;
-    };
+    const TOP = WALL_H + 3, BOT = 8, DT = 0.4;
+    const rAt = (y) => R_WALL + 1.0 + 0.2 * y;                         // 위로 갈수록 앞으로 튀어나옴
+    const Pt = (th, y) => [rAt(y) * Math.sin(th), y, rAt(y) * Math.cos(th)];
     const white = basic({ color: 0xf4f4f0 });
-    const beam = (parent, a, b, w) => {
+    const beam = (a, b, w) => {
       const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b);
       const dir = B.clone().sub(A), len = dir.length();
       const m = new THREE.Mesh(new THREE.BoxGeometry(w, w, len), white);
       m.position.copy(A).add(B).multiplyScalar(0.5);
       m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), dir.normalize());
-      parent.add(m);
+      scene.add(m);
     };
-    const tri = (parent, p1, p2, p3, material, struts) => {
-      const v = [p1, p2, p3].map(([x, y]) => [x, y, zl(y)]);
-      const xs = v.map((p) => p[0]), ys = v.map((p) => p[1]);
-      const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const perf = canvasTex(256, 256, (g, w, h) => {
+      g.fillStyle = "#cfd3d6"; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#4b5661";
+      for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) {
+        g.beginPath(); g.arc(x + 8 + ((y / 16) % 2) * 4, y + 8, 3.2, 0, Math.PI * 2); g.fill();
+      }
+      g.fillStyle = "#8d98a3";
+      for (let i = 0; i < 9; i++) g.fillRect(rnd() * (w - 40), rnd() * (h - 30), 36, 22);
+    }, [4, 2]);
+    const perfMat = basic({ map: perf, side: THREE.DoubleSide });
+    const imgMat = slotMat("triangle");
+    for (let i = -4; i <= 4; i++) {
+      const a = (i - 0.5) * DT, b = (i + 0.5) * DT;
+      const v = [Pt(a, TOP), Pt(b, TOP), Pt(b, BOT)];                   // 위왼쪽, 위오른쪽, 아래오른쪽
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(v.flat()), 3));
-      geo.setAttribute("uv", new THREE.BufferAttribute(
-        new Float32Array(v.flatMap(([x, y]) => [(x - x0) / (x1 - x0), (y - y0) / (y1 - y0)])), 2));
-      parent.add(new THREE.Mesh(geo, material));
-      const o = (p) => [p[0], p[1], p[2] + 0.12];
-      beam(parent, o(v[0]), o(v[1]), 0.45); beam(parent, o(v[1]), o(v[2]), 0.45); beam(parent, o(v[2]), o(v[0]), 0.45);
-      (struts || []).forEach(([vi, gx, gz]) => beam(parent, o(v[vi]), [gx, 0, gz], 0.4));
-    };
-    const perf = canvasTex(128, 128, (g, w, h) => {
-      g.fillStyle = "#c3c8cc"; g.fillRect(0, 0, w, h);
-      g.fillStyle = "#47525d";
-      for (let y = 0; y < h; y += 16) for (let x = 0; x < w; x += 16) g.fillRect(x + 3, y + 4, 9, 7);
-    }, [5, 4]);
-    // 왼쪽: 타공판 삼각형
-    tri(group(-0.36), [-15, 2], [15, 2], [-15, 29], basic({ map: perf, side: THREE.DoubleSide }),
-      [[2, -15, 22], [1, 17, 12]]);
-    // 가운데: 이미지 삼각형
-    tri(group(0.14), [-17, 31], [17, 31], [17, 6], slotMat("triangle"),
-      [[0, -19, 24], [1, 19, 18]]);
-    // 오른쪽: 단색 붉은 삼각형 (나중에 색/이미지 교체)
-    tri(group(0.50), [-14, 29], [14, 29], [14, 4], basic({ color: RED_SOLID, side: THREE.DoubleSide }),
-      [[0, -16, 22], [1, 16, 20]]);
+      geo.setAttribute("uv", new THREE.BufferAttribute(new Float32Array([0, 1, 1, 1, 1, 0]), 2));
+      scene.add(new THREE.Mesh(geo, i === 0 ? imgMat : perfMat));
+      beam(v[0], v[1], 0.4); beam(v[1], v[2], 0.4); beam(v[2], v[0], 0.4);
+      beam(Pt(b, 14), [(R_WALL + 11) * Math.sin(b), 0, (R_WALL + 11) * Math.cos(b)], 0.35);   // 바닥으로 내려오는 받침
+    }
   });
 
   /* ---------- 건물 입구 왼쪽: 티켓 안내 (이미지 + 안내 판) ---------- */
@@ -194,7 +198,7 @@ export function buildExterior(THREE, scene, P) {
       const pl = new THREE.Mesh(new THREE.PlaneGeometry(w, h), material);
       pl.position.set(r2 * Math.sin(theta), y, r2 * Math.cos(theta)); pl.rotation.y = theta; scene.add(pl);
     };
-    put(-0.27, 5.2, 9, 5, slotMat("ticket"));
+    put(-0.42, 3.4, 7, 3.9, slotMat("ticket"));
     const info = basic({
       map: canvasTex(512, 284, (g, w, h) => {
         g.fillStyle = "#16202c"; g.fillRect(0, 0, w, h);
@@ -205,48 +209,68 @@ export function buildExterior(THREE, scene, P) {
         g.fillStyle = "#9fb3c4"; g.font = "28px sans-serif"; g.fillText("일정과 장소는 추후 공개", 40, 200);
       })
     });
-    put(-0.17, 5.2, 8.5, 4.7, info);
+    put(-0.30, 3.4, 6.6, 3.6, info);
   });
 
-  /* ---------- 가로등 + 붉은 깃발 ---------- */
-  const LAMPS = [[-14, 106], [14, 106], [-28, 122], [28, 122], [-14, 138], [14, 138], [-30, 152], [30, 152], [-46, 110], [46, 110]];
-  step("가로등", () => {
+  /* ---------- 높은 흰 조명 기둥 ---------- */
+  const LAMPS = [[-48, 92], [48, 92], [-68, 112], [68, 112]];
+  step("조명 기둥", () => {
     for (const [x, z] of LAMPS) {
-      const dir = Math.sign(x);
-      box(scene, x, 5, z, 0.28, 10, 0.28, 0x1f252d);
+      box(scene, x, 10, z, 0.4, 20, 0.4, 0xf2f2ee);
+      const d = new THREE.Mesh(new THREE.CylinderGeometry(1.4, 1.4, 0.5, 20), basic({ color: 0xdfe3e6 }));
+      d.position.set(x, 20.3, z); scene.add(d);
+      const l = new THREE.Mesh(new THREE.CylinderGeometry(1.0, 1.0, 0.3, 20), basic({ color: 0xfff6d8 }));
+      l.position.set(x, 20.0, z); scene.add(l);
       solids.push({ x, z, r: 0.7 });
-      box(scene, x - dir * 1.2, 9.7, z, 2.5, 0.2, 0.2, 0x1f252d);
-      const flag = new THREE.Mesh(new THREE.PlaneGeometry(1.9, 5), slotMat("banner"));
-      flag.position.set(x - dir * 2.3, 7.0, z); scene.add(flag);
     }
+  });
+
+  /* ---------- 붉은 초승달 조형물 (왼쪽 광장, 끝 높이 약 13m / 폭 약 38m) ---------- */
+  const CRES = { th: -0.95, r: 88 };
+  step("초승달 조형물", () => {
+    const d = Math.PI / 180;
+    const Ro = 20, tipA = 20 * d, thick = 5.5;
+    const tx = Ro * Math.cos(tipA), ty = -Ro * Math.sin(tipA), yb = -Ro + thick;
+    const c = (yb * yb - tx * tx - ty * ty) / (2 * (yb - ty));    // 안쪽 곡선의 중심 높이
+    const ri = c - yb;                                             // 안쪽 곡선의 반지름
+    const aR = Math.atan2(ty - c, tx), aL = Math.atan2(ty - c, -tx);
+    const sh = new THREE.Shape();
+    sh.absarc(0, 0, Ro, Math.PI + tipA, 2 * Math.PI - tipA, false);   // 바깥 곡선
+    sh.absarc(0, c, ri, aR, aL, true);                                 // 안쪽 곡선 (끝이 뾰족해짐)
+    const geo = new THREE.ExtrudeGeometry(sh, { depth: 0.9, bevelEnabled: false, curveSegments: 48 });
+    geo.translate(0, Ro, -0.45);                                       // 가장 낮은 곳이 땅에 닿게
+    const m = new THREE.Mesh(geo, basic({ color: RED_SOLID, side: THREE.DoubleSide }));
+    m.position.set(CRES.r * Math.sin(CRES.th), 0, CRES.r * Math.cos(CRES.th)); m.rotation.y = CRES.th; scene.add(m);
+    solids.push({ x: m.position.x, z: m.position.z, rot: CRES.th, hx: 8.5, hz: 1.2 });
   });
 
   /* ---------- 포토존 ---------- */
   step("포토존", () => {
-    const g = new THREE.Group(); g.position.set(-42, 0, 112); g.rotation.y = 0.55; scene.add(g);
-    box(g, 0, 0.2, 0, 15, 0.4, 4.5, 0xd7c08c);
-    const frame = box(g, 0, 4.9, 0, 14.2, 8.2, 0.5, 0xe9e2d0); frame.rotation.x = -0.08;
-    const img = new THREE.Mesh(new THREE.PlaneGeometry(13.2, 7.2), slotMat("photo"));
-    img.position.set(0, 4.9, 0.28); img.rotation.x = -0.08; g.add(img);
-    const disc = new THREE.Mesh(new THREE.CylinderGeometry(2.6, 2.6, 0.4, 32), basic({ color: 0xe9dcc0 }));
-    disc.position.set(0, 0.2, 5.5); g.add(disc);
-    box(g, 9.5, 1.6, 4, 0.2, 3.2, 0.2, 0x4a4036);
-    solids.push({ x: -42, z: 112, rot: 0.55, hx: 8, hz: 2.8 });
-    const s = new THREE.Mesh(new THREE.PlaneGeometry(2.2, 3), slotMat("ticket"));
-    s.position.set(9.5, 3.8, 4.15); g.add(s);
+    const g = new THREE.Group(); g.position.set(-32, 0, 80); g.rotation.y = 0.45; scene.add(g);
+    box(g, 0, 0.15, 0, 9, 0.3, 3, 0xd7c08c);
+    const frame = box(g, 0, 3.0, 0, 8.6, 5.2, 0.35, 0xe9e2d0); frame.rotation.x = -0.08;
+    const img = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 4.5), slotMat("photo"));
+    img.position.set(0, 3.0, 0.2); img.rotation.x = -0.08; g.add(img);
+    const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 0.3, 32), basic({ color: 0xe9dcc0 }));
+    disc.position.set(0, 0.15, 3.8); g.add(disc);
+    box(g, 5.6, 1.0, 2.6, 0.15, 2.0, 0.15, 0x4a4036);
+    solids.push({ x: -32, z: 80, rot: 0.45, hx: 5, hz: 2 });
+    const s = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.9), slotMat("ticket"));
+    s.position.set(5.6, 2.4, 2.7); g.add(s);
   });
 
-  /* ---------- 나무 (둥근 로우폴리) ---------- */
+  /* ---------- 나무 (적게, 광장 바깥쪽 잔디에만) ---------- */
   step("나무", () => {
     const spots = [];
     let tries = 0;
-    while (spots.length < 46 && tries++ < 3000) {
-      const th = (rnd() - 0.5) * 3.0, r = 108 + rnd() * 76;
+    while (spots.length < 12 && tries++ < 4000) {
+      const th = (rnd() - 0.5) * 5.2, r = 118 + rnd() * 16;
       const x = r * Math.sin(th), z = r * Math.cos(th);
-      if (Math.abs(x) < 13 && z > 92) continue;                       // 입구로 가는 길은 비움
-      if (LAMPS.some(([lx, lz]) => Math.hypot(x - lx, z - lz) < 6)) continue;
-      if (Math.hypot(x + 42, z - 112) < 13) continue;                 // 포토존 근처
-      if (spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 7)) continue;
+      if (Math.abs(x) < 16 && z > 50) continue;                       // 입구로 가는 길은 비움
+      if (LAMPS.some(([lx, lz]) => Math.hypot(x - lx, z - lz) < 10)) continue;
+      if (Math.hypot(x - CRES.r * Math.sin(CRES.th), z - CRES.r * Math.cos(CRES.th)) < 16) continue;
+      if (Math.hypot(x + 32, z - 80) < 14) continue;
+      if (spots.some(([sx, sz]) => Math.hypot(x - sx, z - sz) < 18)) continue;
       spots.push([x, z]);
     }
     const N = spots.length;
@@ -273,24 +297,15 @@ export function buildExterior(THREE, scene, P) {
     scene.add(trunk); scene.add(lump);
   });
 
-  /* ---------- 흰 화단 블록 (광장 가장자리) ---------- */
-  step("블록", () => {
-    const spots = [];
-    for (let th = -0.9; th <= 0.9; th += 0.12) if (Math.abs(th) > 0.2) spots.push(th);
-    const inst = new THREE.InstancedMesh(new THREE.BoxGeometry(2.4, 1.2, 1.6), basic({ color: 0xdedbd2 }), spots.length);
-    inst.frustumCulled = false;
-    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-    spots.forEach((th, i) => {
-      e.set(0, th, 0); q.setFromEuler(e);
-      m4.compose(new THREE.Vector3(120 * Math.sin(th), 0.6, 120 * Math.cos(th)), q, new THREE.Vector3(1, 1, 1));
-      inst.setMatrixAt(i, m4);
-      solids.push({ x: 120 * Math.sin(th), z: 120 * Math.cos(th), r: 1.5 });
-    });
-    inst.instanceMatrix.needsUpdate = true; scene.add(inst);
-  });
-
-  /* ---------- 예전 외관(흰 벽, 핀, 초록 바닥) 숨기기 ---------- */
+  /* ---------- 예전 외관 숨기기 + 지붕 줄무늬 ---------- */
   step("예전 외관 숨김", () => {
+    const roofTex = canvasTex(64, 512, (g, w, h) => {
+      g.fillStyle = "#e4e8ec"; g.fillRect(0, 0, w, h);
+      for (let y = 0; y < h; y += 16) {
+        g.fillStyle = "#aeb5bd"; g.fillRect(0, y, w, 5);
+        g.fillStyle = "#f7f9fb"; g.fillRect(0, y + 5, w, 2);
+      }
+    });
     const near = (a, b) => Math.abs((a >> 16 & 255) - (b >> 16 & 255)) <= 2 &&
       Math.abs((a >> 8 & 255) - (b >> 8 & 255)) <= 2 && Math.abs((a & 255) - (b & 255)) <= 2;
     scene.traverse((o) => {
@@ -298,13 +313,19 @@ export function buildExterior(THREE, scene, P) {
       const h = o.material.color.getHex(), t = o.geometry.type;
       if (o.isInstancedMesh && near(h, 0xcfd6de)) o.visible = false;
       else if (o.isMesh && t === "CylinderGeometry" && near(h, 0xe8eef5)) o.visible = false;
-      else if (o.isMesh && t === "CircleGeometry" && o.geometry.parameters.radius === 190) o.visible = false;
-      else if (o.isMesh && t === "SphereGeometry" && near(h, 0xf3f6fa)) o.material.color.set(0xdfe3e8);
+      else if (o.isMesh && t === "CircleGeometry" && near(h, 0xcfe3bd)) o.visible = false;
+      else if (o.isMesh && t === "SphereGeometry" && near(h, 0xf3f6fa)) {
+        const R = o.geometry.parameters.radius;
+        const pos = o.geometry.attributes.position, uv = o.geometry.attributes.uv;
+        for (let i = 0; i < pos.count; i++) uv.setXY(i, (pos.getX(i) / R + 1) / 2, (pos.getZ(i) / R + 1) / 2);
+        uv.needsUpdate = true;
+        o.material.map = roofTex; o.material.color.set(0xffffff); o.material.needsUpdate = true;
+      }
     });
   });
 
-  /* ---------- 통과 못 하게 막기 (나무, 가로등, 포토존, 화단, 기둥) ---------- */
-  const PR = 0.6;   // 캐릭터 크기
+  /* ---------- 통과 못 하게 막기 (나무, 기둥, 포토존, 초승달) ---------- */
+  const PR = 0.5;   // 캐릭터 크기
   let warned = false;
   const tick = () => {
     requestAnimationFrame(tick);
