@@ -660,22 +660,30 @@ const getRecent = () => { try { const a = JSON.parse(localStorage.getItem(RECENT
 const pushRecent = (c) => { try { localStorage.setItem(RECENT_KEY, JSON.stringify([c, ...getRecent().filter((x) => x !== c)].slice(0, 12))); } catch (e) {} };
 
 /* title: 창 제목, start: 시작 색, onLive(hex): 고르는 동안 바로 미리보기 */
-function openColorPicker(title, start, onLive) {
+function openColorPicker(title, start, onLive, previewEl) {
   const first = okHex(start, "#ffffff");
   let cur = first, hsv = hex2hsv(first), tab = "grid";
   const ov = document.createElement("div");
-  ov.style.cssText = "position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-family:sans-serif;touch-action:none;";
+  ov.style.cssText = "position:fixed;inset:0;z-index:500;background:rgba(0,0,0,.4);display:flex;align-items:center;justify-content:center;font-family:sans-serif;touch-action:none;";
   const box = document.createElement("div");
-  box.style.cssText = "width:min(340px,92vw);max-height:94vh;overflow:auto;background:#1c1c1e;color:#fff;border-radius:22px;padding:16px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.6);";
+  box.style.cssText = `width:min(${previewEl ? 540 : 340}px,94vw);max-height:94vh;overflow:auto;background:#1c1c1e;color:#fff;border-radius:22px;padding:16px;box-sizing:border-box;display:flex;flex-wrap:wrap;gap:14px;align-items:center;justify-content:center;box-shadow:0 10px 40px rgba(0,0,0,.6);`;
   ov.appendChild(box);
+  const main = document.createElement("div");
+  main.style.cssText = "flex:1 1 280px;min-width:260px;max-width:340px;";
+  let pvHome = null;
+  if (previewEl) {                                              /* 꾸미기 화면의 캐릭터 미리보기를 창 안으로 옮겨서 같이 보여줘요 */
+    pvHome = { parent: previewEl.parentNode, next: previewEl.nextSibling };
+    box.appendChild(previewEl);
+  }
+  box.appendChild(main);
   const el = (tag, css, text) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; };
-  box.appendChild(el("div", "text-align:center;font:700 16px sans-serif;margin-bottom:10px;", title));
+  main.appendChild(el("div", "text-align:center;font:700 16px sans-serif;margin-bottom:10px;", title));
   const tabs = el("div", "display:flex;background:#3a3a3c;border-radius:14px;padding:3px;margin-bottom:12px;");
-  box.appendChild(tabs);
+  main.appendChild(tabs);
   const body = el("div", "display:flex;justify-content:center;min-height:240px;align-items:center;");
-  box.appendChild(body);
+  main.appendChild(body);
   const foot = el("div", "display:flex;align-items:center;gap:10px;margin-top:12px;");
-  box.appendChild(foot);
+  main.appendChild(foot);
   const sw = el("div", "width:38px;height:38px;border-radius:50%;border:3px solid #fff;flex:none;");
   const hexIn = el("input", "flex:1;min-width:0;height:38px;border-radius:19px;border:0;background:#3a3a3c;color:#fff;font:700 15px sans-serif;text-align:center;text-transform:uppercase;");
   hexIn.type = "text"; hexIn.maxLength = 7; hexIn.setAttribute("autocapitalize", "off"); hexIn.setAttribute("autocomplete", "off"); hexIn.spellcheck = false;
@@ -684,7 +692,7 @@ function openColorPicker(title, start, onLive) {
   const bCancel = el("button", "flex:1;height:40px;border:0;border-radius:14px;background:#3a3a3c;color:#fff;font:700 14px sans-serif;", "취소");
   const bOk = el("button", "flex:1;height:40px;border:0;border-radius:14px;background:#4d96ff;color:#fff;font:700 14px sans-serif;", "확인");
   bCancel.type = bOk.type = "button";
-  btns.appendChild(bCancel); btns.appendChild(bOk); box.appendChild(btns);
+  btns.appendChild(bCancel); btns.appendChild(bOk); main.appendChild(btns);
 
   let liveRaf = 0;
   const live = () => { if (liveRaf) return; liveRaf = requestAnimationFrame(() => { liveRaf = 0; try { onLive(cur); } catch (e) {} }); };
@@ -814,7 +822,11 @@ function openColorPicker(title, start, onLive) {
     tabs.appendChild(b); tabBtns.push(b);
   });
 
-  const close = () => { if (liveRaf) cancelAnimationFrame(liveRaf); ov.remove(); };
+  const close = () => {
+    if (liveRaf) cancelAnimationFrame(liveRaf);
+    if (pvHome && pvHome.parent) pvHome.parent.insertBefore(previewEl, pvHome.next && pvHome.next.parentNode === pvHome.parent ? pvHome.next : null);
+    ov.remove();
+  };
   bCancel.addEventListener("click", () => { try { onLive(first); } catch (e) {} close(); });
   bOk.addEventListener("click", () => { pushRecent(cur); try { onLive(cur, true); } catch (e) {} close(); });
   ov.addEventListener("pointerdown", (e) => { if (e.target === ov) e.stopPropagation(); });
@@ -1093,10 +1105,10 @@ function buildCustomUI() {
   sw(shirtBtns, SHIRT_COLORS, "shirt", shirtRow);
   const customBtn = (list, key, rowEl, title) => {
     const b = document.createElement("button");
-    b.type = "button"; b.textContent = "🎨 직접";
-    b.style.cssText = "height:26px;padding:0 9px;border-radius:13px;border:3px solid;background:conic-gradient(#f33,#fc3,#3d5,#3cf,#63f,#f3c,#f33);color:#fff;font:800 11px sans-serif;text-shadow:0 0 3px #000,0 0 3px #000;";
+    b.type = "button"; b.setAttribute("aria-label", title + " 직접 고르기");
+    b.style.cssText = "width:26px;height:26px;border-radius:50%;border:3px solid;background:conic-gradient(#f33,#fc3,#3d5,#3cf,#63f,#f3c,#f33);padding:0;";
     b.addEventListener("click", () => {
-      openColorPicker(title, cust[key], (hex, done) => { cust[key] = hex; if (done) changed(); else { rebuildPreview(); } });
+      openColorPicker(title, cust[key], (hex, done) => { cust[key] = hex; if (done) changed(); else { rebuildPreview(); } }, pc);
     });
     rowEl.appendChild(b); customBtns.push({ btn: b, list, key });
   };
