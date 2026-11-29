@@ -967,7 +967,7 @@ function bindWarn(inp, problemFn) {
 const nickWarn = (v) => v.trim() && nickProblem(tidyNick(v));
 const chatWarn = (v) => hasBad(v) || LINK_RE.test(v);
 try { bindWarn($("nick"), nickWarn); } catch (e) {}
-const CHAT_TTL = 24 * 3600 * 1000;                              /* 24시간 지난 메시지는 안 보여주고 서버에서도 지움 */
+const CHAT_TTL = 6 * 3600 * 1000;                               /* 6시간 지난 메시지는 안 보여주고 서버에서도 지움 */
 setInterval(() => { if (inGame) cleanupOldChat(); }, 20 * 60 * 1000);
 async function cleanupOldChat() {
   try {
@@ -1123,6 +1123,8 @@ try { buildCustomUI(); } catch (e) { console.log("꾸미기 UI 오류", e); }
 const CHAT_MAX = 60;
 const chatRef = ref(db, `rooms/${ROOM}/chat`);
 const chatLog = [];
+let chatSince = Infinity;                                       /* 사이트에 새로 접속한 시각 (이전 채팅은 건너뜀) */
+let enterAt = Infinity;                                         /* 공연장에 들어온 시각 (이전 메시지는 머리 위 말풍선/알림으로 안 띄움) */
 let tkOpen = null;                                              /* 지금 크게 보는 티켓 {d, type} */
 let tkFilter = "all", tkSort = "new";                           /* 티켓 목록: 종류 필터 / 날짜 정렬 */
 let chatUnread = 0, phoneOpen = false, phoneView = "home", lastChatSend = 0, lastChatText = "";
@@ -1223,7 +1225,7 @@ async function sendChat() {
 }
 
 function onChat(msg) {
-  const fresh = serverNow() - msg.t < 10000;
+  const fresh = serverNow() - msg.t < 10000 && msg.t >= enterAt;   /* 입장 전에 쓴 메시지는 말풍선·알림 없음 */
   if (phoneOpen && phoneView === "chat") {
     PH.list.appendChild(chatRow(msg));
     while (PH.list.children.length > CHAT_MAX) PH.list.removeChild(PH.list.firstChild);
@@ -1446,16 +1448,18 @@ function buildPhone() {
   /* 들어가 있을 때만 버튼 보이기 */
   setInterval(() => {
     btn.style.display = inGame ? "block" : "none";
-    if (!inGame) { if (phoneOpen) closePhone(); PH.feed.textContent = ""; chatUnread = 0; setBadge(); }
+    if (!inGame) { if (phoneOpen) closePhone(); PH.feed.textContent = ""; chatUnread = 0; setBadge(); enterAt = serverNow(); }   /* 입장 시각 기록 */
   }, 400);
 }
 try { buildPhone(); } catch (e) { console.log("폰 UI 오류", e); }
 ready.then(() => {
+  chatSince = serverNow();                                       /* 새로 접속한 시각부터의 채팅만 */
   onChildAdded(query(chatRef, limitToLast(CHAT_MAX)), (snap) => {
     const v = snap.val();
     if (!v || typeof v.m !== "string") return;
     const msg = { k: snap.key, u: v.u, n: cleanName(v.n), m: cleanMsg(v.m.slice(0, 100)), t: v.t || serverNow() };
     if (serverNow() - msg.t > CHAT_TTL) return;                  /* 너무 오래된 메시지는 건너뜀 */
+    if (msg.t < chatSince) return;                               /* 사이트에 새로 접속하기 전 메시지는 안 보여줌 */
     chatLog.push(msg);
     if (chatLog.length > CHAT_MAX) chatLog.shift();
     try { onChat(msg); } catch (e) { console.log("채팅 표시 오류", e); }
