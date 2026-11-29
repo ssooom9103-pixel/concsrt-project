@@ -412,12 +412,9 @@ const FACES = ["😊", "^ ^", "😮", "😴", "ω", "😉"];
 const HAIRS = ["짧은", "단발", "긴머리", "포니", "양갈래", "똥머리"];
 const SHIRT_COLORS = ["#ffffff", "#ff6b6b", "#ff9f1c", "#ffd93d", "#6bcb77", "#4ecdc4", "#4d96ff", "#c77dff", "#ff8fc7", "#3a3f4b"];
 const HAIR_COLORS = ["#222222", "#4a3426", "#8a5a3b", "#e0b04a", "#f0e6c8", "#c8453b", "#ff8fc7", "#9b6bd6", "#4d7fd6", "#4ecdc4"];
-const HEADE = { cy: 1.30, rx: 0.60, ry: 0.50, rz: 0.55 };    /* 머리 쪽 타원체 (위) */
-const LOWE = { cy: 0.66, rx: 0.52, ry: 0.44, rz: 0.48 };     /* 몸통 타원체 (아래) - 두 개가 겹쳐 한 윤곽의 달걀 모양이 됨 */
-const BODY = HEADE;
-const OUTFITS = ["티셔츠", "멜빵바지", "후드티", "원피스"];
+const BODY = { cy: 0.95, rx: 0.6, ry: 0.72, rz: 0.55 };   /* 둥근 몸(타원체) 크기 */
 const LINE_M = new THREE.MeshBasicMaterial({ color: 0x4a4048, side: THREE.BackSide });
-const ARM_X = 0.5, ARM_Y = 0.85, LEG_X = 0.2, LEG_Y = 0.3;
+const ARM_X = 0.56, ARM_Y = 0.95, LEG_X = 0.2, LEG_Y = 0.3;
 const AV_SCALE = 0.9;   /* 캐릭터 전체 크기(키 약 1.6m) */
 
 function makeLabel(text) {
@@ -448,42 +445,34 @@ function makeAvatar(name, o) {
     return o3;
   };
   /* 몸 타원체의 일부(껍질). k=크기 배율, thS/thL=위에서부터 각도, phS/phL=둘레 각도 */
-  const shellE = (E, k, thS, thL, phS, phL, m) => {
+  const shell = (k, thS, thL, phS, phL, m) => {
     const s = new THREE.Mesh(new THREE.SphereGeometry(1, 32, 20, phS, phL, thS, thL), m);
-    s.scale.set(E.rx * k, E.ry * k, E.rz * k);
-    s.position.set(0, E.cy, 0);
+    s.scale.set(B.rx * k, B.ry * k, B.rz * k);
+    s.position.set(0, B.cy, 0);
     rig.add(s); return s;
   };
-  const shell = (k, thS, thL, phS, phL, m) => shellE(B, k, thS, thL, phS, phL, m);   /* 머리 쪽 */
   const FULL = 2 * Math.PI;
 
-  /* 몸(머리 + 몸통 두 타원체가 겹친 한 윤곽) + 윤곽선 + 옷(몸통 아래 절반 색) */
-  shellE(HEADE, 1, 0, Math.PI, 0, FULL, white);
-  shellE(LOWE, 1, 0, Math.PI, 0, FULL, white);
-  shellE(HEADE, 1.045, 0, Math.PI, 0, FULL, LINE_M);
-  shellE(LOWE, 1.05, 0, Math.PI, 0, FULL, LINE_M);
-  const OUT = o.outfit | 0;
-  const TH0 = OUT === 1 ? 0.9 : 1.1;                              /* 옷 색이 시작되는 높이(위에서부터 각도) */
-  shellE(LOWE, 1.012, TH0, Math.PI - TH0, 0, FULL, shirtM);
+  /* 몸 + 윤곽선 + 티셔츠(아래쪽을 덮음) */
+  shell(1, 0, Math.PI, 0, FULL, white);
+  shell(1.045, 0, Math.PI, 0, FULL, LINE_M);
+  shell(1.012, 1.78, Math.PI - 1.78, 0, FULL, shirtM);
 
   /* 얼굴: 몸 앞면(-z)의 곡면에 맞춰 붙임. dy = 몸 중심 기준 높이 */
   const fz = (x, dy) => {
     const t = 1 - (x / B.rx) * (x / B.rx) - (dy / B.ry) * (dy / B.ry);
     return -B.rz * Math.sqrt(Math.max(0.02, t)) - 0.004;
   };
-  const DY0 = -0.34;                                              /* 얼굴을 머리 아래쪽으로 */
-  const dot = (x, dy0, r) => {
-    const dy = dy0 + DY0;
+  const dot = (x, dy, r) => {
     const d = add(new THREE.SphereGeometry(r, 10, 8), black, x, B.cy + dy, fz(x, dy)); d.scale.z = 0.35; return d;
   };
-  const arc = (x, dy0, r, smile) => {
-    const dy = dy0 + DY0;
+  const arc = (x, dy, r, smile) => {
     const t = add(new THREE.TorusGeometry(r, 0.013, 6, 14, Math.PI), black, x, B.cy + dy, fz(x, dy));
     if (smile) t.rotation.z = Math.PI;
     return t;
   };
-  const bar = (x, dy0, w) => { const dy = dy0 + DY0; return add(new THREE.BoxGeometry(w, 0.016, 0.012), black, x, B.cy + dy, fz(x, dy)); };
-  const EX = 0.19, EY = 0.2;
+  const bar = (x, dy, w) => add(new THREE.BoxGeometry(w, 0.016, 0.012), black, x, B.cy + dy, fz(x, dy));
+  const EX = 0.17, EY = 0.2;
   const f = o.face | 0;
   if (f === 0) { dot(-EX, EY, 0.05); dot(EX, EY, 0.05); arc(0, 0.13, 0.07, true); }
   else if (f === 1) { arc(-EX, EY - 0.01, 0.055, false); arc(EX, EY - 0.01, 0.055, false); arc(0, 0.13, 0.07, true); }
@@ -495,14 +484,14 @@ function makeAvatar(name, o) {
   if (o.shades) {                                                              /* 선글라스 */
     const lensM = mat(0x0c0c10);
     for (const s of [-1, 1]) {
-      const l = add(new THREE.SphereGeometry(0.1, 12, 8), lensM, s * EX, B.cy + EY + DY0, fz(s * EX, EY + DY0) - 0.012);
+      const l = add(new THREE.SphereGeometry(0.1, 12, 8), lensM, s * EX, B.cy + EY, fz(s * EX, EY) - 0.012);
       l.scale.set(1.25, 0.8, 0.4);
     }
-    add(new THREE.BoxGeometry(0.14, 0.022, 0.014), lensM, 0, B.cy + EY + DY0 + 0.02, fz(0, EY + DY0 + 0.02) - 0.012);
+    add(new THREE.BoxGeometry(0.14, 0.022, 0.014), lensM, 0, B.cy + EY + 0.02, fz(0, EY + 0.02) - 0.012);
   }
   if (o.blush) {
     for (const s of [-1, 1]) {
-      const b = add(new THREE.SphereGeometry(0.07, 10, 8), blushM, s * 0.37, B.cy + 0.09 + DY0, fz(s * 0.37, 0.09 + DY0));
+      const b = add(new THREE.SphereGeometry(0.07, 10, 8), blushM, s * 0.34, B.cy + 0.09, fz(s * 0.34, 0.09));
       b.scale.set(1.3, 0.75, 0.3);
     }
   }
@@ -514,7 +503,7 @@ function makeAvatar(name, o) {
   const hs = o.hs | 0;
   if (hs === 0) {                                               /* 짧은 머리 */
     top(0.95); sideBack(1.035, 1.25, 2.6);
-    const t = add(new THREE.CapsuleGeometry(0.03, 0.14, 4, 8), hairM, 0.02, 1.89, -0.06); t.rotation.z = 0.45;
+    const t = add(new THREE.CapsuleGeometry(0.03, 0.14, 4, 8), hairM, 0.02, 1.76, -0.06); t.rotation.z = 0.45;
   } else if (hs === 1) {                                        /* 단발 + 앞머리 */
     top(1.0);
     shell(1.045, 0, 1.15, FRONT - 0.85, 1.7, hairM);
@@ -523,40 +512,20 @@ function makeAvatar(name, o) {
     top(1.0); sideBack(1.07, 2.5, 1.9);
   } else if (hs === 3) {                                        /* 포니테일 */
     top(1.0); sideBack(1.04, 1.45, 2.3);
-    add(new THREE.SphereGeometry(0.07, 10, 8), tieM, 0, 1.68, 0.4);
-    const tail = add(new THREE.CapsuleGeometry(0.11, 0.5, 4, 10), hairM, 0, 1.46, 0.52);
+    add(new THREE.SphereGeometry(0.07, 10, 8), tieM, 0, 1.5, 0.4);
+    const tail = add(new THREE.CapsuleGeometry(0.11, 0.5, 4, 10), hairM, 0, 1.18, 0.57);
     tail.rotation.x = -0.5;
   } else if (hs === 4) {                                        /* 양갈래 */
     top(1.0); sideBack(1.04, 1.45, 2.3);
     for (const s of [-1, 1]) {
-      add(new THREE.SphereGeometry(0.065, 10, 8), tieM, s * 0.5, 1.63, 0.12);
-      const t = add(new THREE.CapsuleGeometry(0.1, 0.3, 4, 10), hairM, s * 0.6, 1.46, 0.12);
+      add(new THREE.SphereGeometry(0.065, 10, 8), tieM, s * 0.47, 1.42, 0.12);
+      const t = add(new THREE.CapsuleGeometry(0.1, 0.3, 4, 10), hairM, s * 0.544, 1.18, 0.12);
       t.rotation.z = s * 0.3;
     }
   } else {                                                      /* 똥머리 */
     top(1.0); sideBack(1.04, 1.45, 2.3);
-    const bun = add(new THREE.SphereGeometry(0.2, 14, 10), hairM, 0, 1.99, 0.04);
+    const bun = add(new THREE.SphereGeometry(0.2, 14, 10), hairM, 0, 1.86, 0.04);
     bun.scale.set(1, 0.9, 1);
-  }
-
-  /* 옷 종류 (0 티셔츠 / 1 멜빵바지 / 2 후드티 / 3 원피스) - 손(팔)은 옷 색이 아닌 흰색 */
-  if (OUT === 1) {
-    const btnM = mat(0xffd93d);
-    for (const sx of [-1, 1]) {
-      const bx = sx * 0.28, by = 0.9;
-      const zz = -LOWE.rz * Math.sqrt(Math.max(0.02, 1 - (bx / LOWE.rx) ** 2 - ((by - LOWE.cy) / LOWE.ry) ** 2)) - 0.02;
-      add(new THREE.SphereGeometry(0.035, 10, 8), btnM, bx, by, zz);
-    }
-  } else if (OUT === 2) {
-    const darkM = new THREE.MeshBasicMaterial({ color: new THREE.Color(o.shirt).multiplyScalar(0.72) });
-    const hoodM = new THREE.MeshBasicMaterial({ color: o.shirt, side: THREE.DoubleSide });
-    shellE(HEADE, 1.075, 0, 2.3, FRONT + 1.2, FULL - 2.4, hoodM);         /* 머리 뒤를 감싸는 후드 */
-    add(new THREE.BoxGeometry(0.34, 0.02, 0.012), darkM, 0, 0.55, -0.47);   /* 주머니 */
-  } else if (OUT === 3) {
-    const skirtM = new THREE.MeshBasicMaterial({ color: o.shirt, side: THREE.DoubleSide });
-    const sk = new THREE.CylinderGeometry(0.3, 0.64, 0.28, 32, 1, true);
-    add(sk, skirtM, 0, 0.36, 0);
-    const skl = add(sk, LINE_M, 0, 0.36, 0); skl.scale.set(1.06, 1.04, 1.06);
   }
 
   /* 팔 / 다리: 작고 통통하게 몸 가장자리에 바로 붙음 (어깨/엉덩이 축이 몸 안쪽 표면에 있음) */
@@ -674,7 +643,7 @@ const JUMP_POWER = 0.15, GRAV = 0.01;
 const avatar = { g: null };
 
 /* 꾸미기 값 (face 0~5, hs 머리모양 0~5, blush 볼터치) */
-const cust = { shirt: "#ffffff", hair: "#4a3426", face: 0, hs: 0, blush: false, outfit: 0 };
+const cust = { shirt: "#ffffff", hair: "#4a3426", face: 0, hs: 0, blush: false };
 try {
   const s = JSON.parse(localStorage.getItem("lucyCust2") || "null");
   if (s) {
@@ -683,11 +652,10 @@ try {
     if (Number.isInteger(s.face) && s.face >= 0 && s.face < FACES.length) cust.face = s.face;
     if (Number.isInteger(s.hs) && s.hs >= 0 && s.hs < HAIRS.length) cust.hs = s.hs;
     cust.blush = !!s.blush;
-    if (Number.isInteger(s.outfit) && s.outfit >= 0 && s.outfit < OUTFITS.length) cust.outfit = s.outfit;
   }
 } catch (e) {}
 const saveCust = () => { try { localStorage.setItem("lucyCust2", JSON.stringify(cust)); } catch (e) {} };
-const avatarOpts = () => ({ shirt: hexOf(cust.shirt), hair: hexOf(cust.hair), face: cust.face, blush: cust.blush, hs: cust.hs, outfit: cust.outfit | 0 });
+const avatarOpts = () => ({ shirt: hexOf(cust.shirt), hair: hexOf(cust.hair), face: cust.face, blush: cust.blush, hs: cust.hs });
 
 /* 조이스틱 */
 let jx = 0, jy = 0, joyId = null;
@@ -752,11 +720,11 @@ document.querySelectorAll("#emotes [data-emote]").forEach((b) => {
 /* ============ 10. 온라인 플레이어 ============ */
 const remotes = {};
 let lastPlayers = {};
-const sigOf = (d) => [d.name, d.c, d.hc, d.f, d.b, d.h, d.o].join("|");
+const sigOf = (d) => [d.name, d.c, d.hc, d.f, d.b, d.h].join("|");
 function spawnRemote(d) {
   const g = makeAvatar(d.name || "관객", {
     shirt: hexOf(d.c, "#ffffff"), hair: hexOf(d.hc, "#4a3426"),
-    face: d.f | 0, blush: !!d.b, hs: d.h | 0, outfit: d.o | 0
+    face: d.f | 0, blush: !!d.b, hs: d.h | 0
   });
   g.position.set(d.x || 0, d.y || 0, d.z || 0);
   scene.add(g);
@@ -792,7 +760,7 @@ function sendState(force) {
   if (!force && key === lastSent && n - lastForce < 5000) return;
   lastSend = n; lastSent = key; if (n - lastForce >= 5000) lastForce = n;
   set(myRef, {
-    name: myName, c: cust.shirt, hc: cust.hair, f: cust.face, h: cust.hs, b: cust.blush ? 1 : 0, o: cust.outfit | 0,
+    name: myName, c: cust.shirt, hc: cust.hair, f: cust.face, h: cust.hs, b: cust.blush ? 1 : 0,
     x: me.x, y: me.y, z: me.z, ry: me.ry, em: myEm, et: myEt, t: serverTimestamp()
   }).catch((e) => { console.log("저장 실패", e); });
 }
@@ -821,8 +789,8 @@ function buildCustomUI() {
   pRenderer.setSize(150, 190, false);
   pScene = new THREE.Scene();
   pCam = new THREE.PerspectiveCamera(35, 150 / 190, 0.1, 50);
-  pCam.position.set(0, 1.0, 5.4);
-  pCam.lookAt(0, 0.9, 0);
+  pCam.position.set(0, 1.05, 5.0);
+  pCam.lookAt(0, 1.0, 0);
   rebuildPreview();
 
   const col = document.createElement("div");
@@ -839,14 +807,12 @@ function buildCustomUI() {
   const hairRow = row("머리");
   const hcRow = row("머리색");
   const shirtRow = row("옷 색");
-  const outfitRow = row("옷");
-  const faceBtns = [], hairBtns = [], hcBtns = [], shirtBtns = [], outfitBtns = [];
+  const faceBtns = [], hairBtns = [], hcBtns = [], shirtBtns = [];
   const blushBtn = document.createElement("button");
   const OFF = "rgba(255,255,255,.25)";
   const mark = () => {
     faceBtns.forEach((b, i) => b.style.borderColor = i === cust.face ? "#fff" : OFF);
     hairBtns.forEach((b, i) => b.style.borderColor = i === cust.hs ? "#fff" : OFF);
-    outfitBtns.forEach((b, i) => b.style.borderColor = i === cust.outfit ? "#fff" : OFF);
     hcBtns.forEach((b, i) => b.style.borderColor = HAIR_COLORS[i] === cust.hair ? "#fff" : OFF);
     shirtBtns.forEach((b, i) => b.style.borderColor = SHIRT_COLORS[i] === cust.shirt ? "#fff" : OFF);
     blushBtn.style.borderColor = cust.blush ? "#fff" : OFF;
@@ -862,7 +828,6 @@ function buildCustomUI() {
   };
   FACES.forEach((f, i) => textBtn(f, faceBtns, faceRow, () => { cust.face = i; changed(); }));
   HAIRS.forEach((h, i) => textBtn(h, hairBtns, hairRow, () => { cust.hs = i; changed(); }));
-  OUTFITS.forEach((h, i) => textBtn(h, outfitBtns, outfitRow, () => { cust.outfit = i; changed(); }));
   blushBtn.type = "button";
   blushBtn.style.cssText = "min-width:56px;height:32px;padding:0 8px;border-radius:10px;border:3px solid;background:rgba(0,0,0,.35);color:#fff;font:600 13px sans-serif;";
   blushBtn.addEventListener("click", () => { cust.blush = !cust.blush; changed(); });
@@ -955,9 +920,7 @@ function showView(v) {
   PH.home.style.display = v === "home" ? "flex" : "none";
   PH.chat.style.display = v === "chat" ? "flex" : "none";
   PH.ticket.style.display = v === "ticket" ? "flex" : "none";
-  PH.me.style.display = v === "me" ? "flex" : "none";
   if (v === "ticket") renderTickets();
-  if (v === "me") renderMe();
   if (v === "chat") { chatUnread = 0; setBadge(); renderChat(); }
 }
 function openPhone() { phoneOpen = true; PH.panel.style.display = "block"; chatUnread = 0; setBadge(); showView(phoneView); }
@@ -994,119 +957,6 @@ function onChat(msg) {
   }
 }
 
-/* ---- 내 정보 앱 ---- */
-const FX_KEY = "fxq_v1", ST_KEY = "status_v1";
-const lsGet = (k, d) => { try { return localStorage.getItem(k) || d; } catch (e) { return d; } };
-const lsSet = (k, v) => { try { localStorage.setItem(k, v); } catch (e) {} };
-let fxQuality = lsGet(FX_KEY, "mid");     /* 효과 품질: high / mid / off (무대 효과 만들 때 사용) */
-let myStatus = lsGet(ST_KEY, "");
-const ME = {};
-function meRow(title) {
-  const box = mk("div", "background:#fff;border-radius:14px;padding:10px 12px;margin:8px 0;box-shadow:0 1px 3px rgba(0,0,0,.1);");
-  box.appendChild(mk("div", "font:700 12px sans-serif;color:#667;margin-bottom:6px;", title));
-  return box;
-}
-function meInputRow(max, placeholder, onSave) {
-  const row = mk("div", "display:flex;gap:6px;");
-  const inp = mk("input", "flex:1;min-width:0;border:1px solid #ccd;border-radius:12px;padding:7px 10px;font-size:16px;outline:none;");
-  inp.type = "text"; inp.maxLength = max; inp.placeholder = placeholder;
-  const b = mk("button", "flex:none;border:0;border-radius:12px;background:#4d96ff;color:#fff;font:700 13px sans-serif;padding:0 12px;", "저장");
-  b.type = "button"; b.addEventListener("click", () => onSave(inp.value));
-  row.appendChild(inp); row.appendChild(b);
-  return { row, inp };
-}
-function buildMeView() {
-  const v = mk("div", "flex:1;display:none;flex-direction:column;min-height:0;");
-  const head = mk("div", "flex:none;display:flex;align-items:center;gap:6px;padding:6px 12px;background:#fff;border-bottom:1px solid #dde;");
-  const back = mk("button", "border:0;background:none;font:700 20px sans-serif;color:#4d96ff;padding:0 6px 0 0;", "‹");
-  back.type = "button"; back.addEventListener("click", () => showView("home"));
-  head.appendChild(back); head.appendChild(mk("div", "font:700 14px sans-serif;color:#222;flex:1;", "내 정보"));
-  v.appendChild(head);
-  const body = mk("div", "flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 12px 12px;min-height:0;");
-
-  /* 프로필 카드 */
-  const card = mk("div", "display:flex;align-items:center;gap:12px;background:#fff;border-radius:14px;padding:12px;margin:8px 0;box-shadow:0 1px 3px rgba(0,0,0,.1);");
-  ME.face = mk("div", "flex:none;width:56px;height:56px;border-radius:50%;border:2px solid #ddd;font:700 22px sans-serif;line-height:56px;text-align:center;");
-  const info = mk("div", "min-width:0;");
-  ME.name = mk("div", "font:700 17px sans-serif;color:#222;word-break:break-all;", "");
-  ME.status = mk("div", "font:13px sans-serif;color:#667;margin-top:3px;word-break:break-all;", "");
-  info.appendChild(ME.name); info.appendChild(ME.status);
-  card.appendChild(ME.face); card.appendChild(info);
-  body.appendChild(card);
-
-  /* 닉네임 */
-  const nb = meRow("닉네임");
-  const nr = meInputRow(10, "닉네임 (10자 이내)", (val) => {
-    const nm = val.trim().slice(0, 10);
-    if (!nm) { toast("닉네임을 입력해 주세요"); return; }
-    myName = nm; sendState(true); renderMe(); toast("닉네임을 바꿨어요 (이미 받은 티켓은 그대로예요)");
-  });
-  ME.nick = nr.inp; nb.appendChild(nr.row); body.appendChild(nb);
-
-  /* 상태 메시지 */
-  const sb = meRow("상태 메시지");
-  const sr = meInputRow(30, "한 줄 소개 (30자 이내)", (val) => {
-    myStatus = val.trim().slice(0, 30); lsSet(ST_KEY, myStatus); renderMe(); toast("상태 메시지를 저장했어요");
-  });
-  ME.stIn = sr.inp; sb.appendChild(sr.row);
-  sb.appendChild(mk("div", "font:11px sans-serif;color:#99a;margin-top:5px;", "지금은 내 화면에만 보여요 (다른 사람에게 보이게 하는 건 준비 중)"));
-  body.appendChild(sb);
-
-  /* 포인트 / 오늘 티켓 */
-  const pb = meRow("보유 포인트");
-  pb.appendChild(mk("div", "font:600 14px sans-serif;color:#223;", "준비 중"));
-  body.appendChild(pb);
-  const tb = meRow("오늘 티켓");
-  ME.tk = mk("div", "font:600 14px sans-serif;color:#223;", "");
-  tb.appendChild(ME.tk); body.appendChild(tb);
-
-  /* 효과 품질 */
-  const fb = meRow("효과 품질 (아이패드가 느리면 낮추세요)");
-  const seg = mk("div", "display:flex;gap:6px;");
-  ME.fx = {};
-  [["high", "높음"], ["mid", "보통"], ["off", "끔"]].forEach(([k, nm]) => {
-    const b = mk("button", "flex:1;border:0;border-radius:12px;padding:8px 0;font:700 13px sans-serif;", nm);
-    b.type = "button";
-    b.addEventListener("click", () => { fxQuality = k; lsSet(FX_KEY, k); renderMe(); });
-    ME.fx[k] = b; seg.appendChild(b);
-  });
-  fb.appendChild(seg);
-  fb.appendChild(mk("div", "font:11px sans-serif;color:#99a;margin-top:5px;", "무대 효과가 생기면 적용돼요"));
-  body.appendChild(fb);
-
-  /* 꾸미기 변경 */
-  const cb = meRow("꾸미기");
-  ME.cust = mk("button", "width:100%;border:0;border-radius:12px;background:#eef1f6;color:#223;font:700 13px sans-serif;padding:10px 0;", "🧑 캐릭터 변경 (꾸미기 화면으로 이동)");
-  ME.cust.type = "button";
-  let armed = 0;
-  ME.cust.addEventListener("click", () => {
-    if (Date.now() - armed < 4000) { armed = 0; $("exitBtn").click(); setScreen("custom"); return; }
-    armed = Date.now(); ME.cust.textContent = "한 번 더 누르면 꾸미기 화면으로 가요"; ME.cust.style.background = "#ffe3e3";
-    setTimeout(() => { if (armed) { armed = 0; ME.cust.textContent = "🧑 캐릭터 변경 (꾸미기 화면으로 이동)"; ME.cust.style.background = "#eef1f6"; } }, 4000);
-  });
-  cb.appendChild(ME.cust); body.appendChild(cb);
-
-  v.appendChild(body);
-  return v;
-}
-function renderMe() {
-  if (!ME.name) return;
-  ME.face.style.background = cust.shirt;
-  ME.face.textContent = FACES[cust.face | 0] || "😊";
-  ME.name.textContent = myName || "관객";
-  ME.status.textContent = myStatus || "상태 메시지가 없어요";
-  if (document.activeElement !== ME.nick) ME.nick.value = myName || "";
-  if (document.activeElement !== ME.stIn) ME.stIn.value = myStatus;
-  const t = loadTickets()[todayKey()] || {};
-  const list = [t.standing && "스탠딩", t.seat && "지정석"].filter(Boolean);
-  ME.tk.textContent = list.length ? list.join(" · ") : "없음";
-  for (const k of Object.keys(ME.fx)) {
-    const on = k === fxQuality;
-    ME.fx[k].style.background = on ? "#4d96ff" : "#eef1f6";
-    ME.fx[k].style.color = on ? "#fff" : "#223";
-  }
-}
-
 function buildPhone() {
   /* 버튼 */
   const btn = mk("button", "position:fixed;left:14px;top:118px;width:48px;height:48px;border-radius:15px;border:0;background:rgba(0,0,0,.55);color:#fff;font-size:24px;z-index:40;display:none;", "📱");
@@ -1137,7 +987,7 @@ function buildPhone() {
 
   /* 홈 화면 */
   const home = mk("div", "flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:14px 10px;padding:22px 16px;background:linear-gradient(160deg,#cfe3ff,#f3e6ff);");
-  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", "me"]];
+  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", ""]];
   apps.forEach(([ic, nm, go]) => {
     const a = mk("button", "width:60px;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:5px;");
     a.type = "button";
@@ -1182,8 +1032,6 @@ function buildPhone() {
   const tlist = mk("div", "flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:4px 12px;min-height:0;");
   tview.appendChild(tlist);
   screen.appendChild(tview);
-  const mview = buildMeView();
-  screen.appendChild(mview);
 
   /* 아래 홈 바 */
   const homeBar = mk("div", "flex:none;height:20px;display:flex;align-items:center;justify-content:center;background:#fff;");
@@ -1194,7 +1042,7 @@ function buildPhone() {
 
   body.appendChild(screen); panel.appendChild(body);
   document.body.appendChild(panel);
-  Object.assign(PH, { panel, home, chat, list, input, count, ticket: tview, tlist, me: mview });
+  Object.assign(PH, { panel, home, chat, list, input, count, ticket: tview, tlist });
   btn.addEventListener("click", () => { phoneOpen ? closePhone() : openPhone(); });
 
   /* 들어가 있을 때만 버튼 보이기 */
@@ -1413,62 +1261,6 @@ $("exitBtn").addEventListener("click", () => {
 });
 
 /* ============ 12. 메인 루프 ============ */
-/* ============ 11.5 홈 화면 (처음 + 나가기 후) ============ */
-const NICK_KEY = "nick_v1";
-const homeEl = mk("div", "position:fixed;inset:0;z-index:80;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(160deg,#1b2340,#3b2a63 60%,#5a3a73);color:#fff;font-family:sans-serif;text-align:center;padding:20px;");
-homeEl.appendChild(mk("div", "font-size:44px;", "🎤"));
-homeEl.appendChild(mk("div", "font:800 32px sans-serif;letter-spacing:3px;", "LUCY CONCERT"));
-homeEl.appendChild(mk("div", "font:600 15px sans-serif;opacity:.85;margin-top:-6px;", "온라인 루시 콘서트"));
-const homeSub = mk("div", "font:500 12px sans-serif;opacity:.65;", "");
-homeEl.appendChild(homeSub);
-const homeCount = mk("div", "margin-top:6px;background:rgba(255,255,255,.14);border-radius:20px;padding:7px 16px;font:700 14px sans-serif;", "🟢 접속 확인 중…");
-homeEl.appendChild(homeCount);
-const homeEnter = mk("button", "margin-top:10px;width:min(78vw,280px);border:0;border-radius:26px;background:#ffd93d;color:#222;font:800 20px sans-serif;padding:15px 0;box-shadow:0 4px 14px rgba(0,0,0,.35);", "입장");
-homeEnter.type = "button";
-const homeCust = mk("button", "width:min(78vw,280px);border:2px solid rgba(255,255,255,.5);border-radius:26px;background:transparent;color:#fff;font:700 16px sans-serif;padding:11px 0;", "🧑 캐릭터 변경");
-homeCust.type = "button";
-homeEl.appendChild(homeEnter); homeEl.appendChild(homeCust);
-homeEl.appendChild(mk("div", "position:absolute;bottom:16px;left:0;right:0;font:11px sans-serif;opacity:.55;", "비공식 팬 프로젝트"));
-document.body.appendChild(homeEl);
-
-let screenNow = "home";
-function setScreen(s) {
-  screenNow = s;
-  homeEl.style.display = s === "home" ? "flex" : "none";
-  $("enter").style.display = s === "custom" ? "" : "none";
-  if (s === "home") {
-    const nm = lsGet(NICK_KEY, "");
-    homeSub.textContent = nm ? `닉네임: ${nm}` : "처음이시면 캐릭터를 꾸미고 입장해요";
-    homeEnter.textContent = "입장";
-  }
-}
-/* 캐릭터 꾸미기 화면에 '홈으로' 버튼 */
-try {
-  const box = $("enter").querySelector(".box") || $("enter");
-  const back = mk("button", "display:block;margin:0 auto 8px;border:0;background:none;color:#fff;font:700 14px sans-serif;opacity:.85;", "← 홈으로");
-  back.type = "button"; back.addEventListener("click", () => setScreen("home"));
-  box.insertBefore(back, box.firstChild);
-} catch (e) { console.log("홈으로 버튼 오류", e); }
-{ const sv = lsGet(NICK_KEY, ""); if (sv) $("nick").value = sv; }
-
-homeCust.addEventListener("click", () => setScreen("custom"));
-homeEnter.addEventListener("click", () => {
-  const sv = lsGet(NICK_KEY, "");
-  if (!sv) { toast("먼저 닉네임을 정하고 캐릭터를 꾸며 주세요"); setScreen("custom"); return; }
-  $("nick").value = sv;
-  $("enterBtn").click();
-});
-/* 입장에 성공하면 화면 정리 + 닉네임 기억, 접속 인원 표시 */
-setInterval(() => {
-  if (inGame) { if (screenNow !== "game") setScreen("game"); if (myName) lsSet(NICK_KEY, myName); }
-  if (screenNow === "home") {
-    const n = Object.keys(lastPlayers || {}).length;
-    homeCount.textContent = `🟢 지금 접속 중 ${n}명`;
-  }
-}, 500);
-$("exitBtn").addEventListener("click", () => setScreen("home"));
-setScreen("home");
-
 addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
