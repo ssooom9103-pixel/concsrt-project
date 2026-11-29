@@ -201,6 +201,7 @@ const hole = new THREE.Mesh(
   new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0, transparent: true, blending: THREE.NoBlending }));
 hole.position.set(SCREEN_POS[0], SCREEN_POS[1], SCREEN_POS[2] + 0.02);
 scene.add(hole);
+import("./venue.js?v=2").then((m) => m.buildExterior(THREE, scene, { R_WALL, WALL_H, GATE, getMe: () => me })).catch((e) => console.log("외관 오류", e));
 
 /* ============ 5. 영상: 2D 투영(호모그래피) ============ */
 const _c = [
