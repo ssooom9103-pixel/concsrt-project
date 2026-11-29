@@ -1041,13 +1041,13 @@ function buildMeView() {
 
   /* 꾸미기 변경 */
   const cb = meRow("꾸미기");
-  ME.cust = mk("button", "width:100%;border:0;border-radius:12px;background:#eef1f6;color:#223;font:700 13px sans-serif;padding:10px 0;", "꾸미기 바꾸기 (나갔다가 다시 입장)");
+  ME.cust = mk("button", "width:100%;border:0;border-radius:12px;background:#eef1f6;color:#223;font:700 13px sans-serif;padding:10px 0;", "🧑 캐릭터 변경 (꾸미기 화면으로 이동)");
   ME.cust.type = "button";
   let armed = 0;
   ME.cust.addEventListener("click", () => {
-    if (Date.now() - armed < 4000) { armed = 0; $("exitBtn").click(); return; }
-    armed = Date.now(); ME.cust.textContent = "한 번 더 누르면 나가요"; ME.cust.style.background = "#ffe3e3";
-    setTimeout(() => { if (armed) { armed = 0; ME.cust.textContent = "꾸미기 바꾸기 (나갔다가 다시 입장)"; ME.cust.style.background = "#eef1f6"; } }, 4000);
+    if (Date.now() - armed < 4000) { armed = 0; $("exitBtn").click(); setScreen("custom"); return; }
+    armed = Date.now(); ME.cust.textContent = "한 번 더 누르면 꾸미기 화면으로 가요"; ME.cust.style.background = "#ffe3e3";
+    setTimeout(() => { if (armed) { armed = 0; ME.cust.textContent = "🧑 캐릭터 변경 (꾸미기 화면으로 이동)"; ME.cust.style.background = "#eef1f6"; } }, 4000);
   });
   cb.appendChild(ME.cust); body.appendChild(cb);
 
@@ -1378,6 +1378,62 @@ $("exitBtn").addEventListener("click", () => {
 });
 
 /* ============ 12. 메인 루프 ============ */
+/* ============ 11.5 홈 화면 (처음 + 나가기 후) ============ */
+const NICK_KEY = "nick_v1";
+const homeEl = mk("div", "position:fixed;inset:0;z-index:80;display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;background:linear-gradient(160deg,#1b2340,#3b2a63 60%,#5a3a73);color:#fff;font-family:sans-serif;text-align:center;padding:20px;");
+homeEl.appendChild(mk("div", "font-size:44px;", "🎤"));
+homeEl.appendChild(mk("div", "font:800 32px sans-serif;letter-spacing:3px;", "LUCY CONCERT"));
+homeEl.appendChild(mk("div", "font:600 15px sans-serif;opacity:.85;margin-top:-6px;", "온라인 루시 콘서트"));
+const homeSub = mk("div", "font:500 12px sans-serif;opacity:.65;", "");
+homeEl.appendChild(homeSub);
+const homeCount = mk("div", "margin-top:6px;background:rgba(255,255,255,.14);border-radius:20px;padding:7px 16px;font:700 14px sans-serif;", "🟢 접속 확인 중…");
+homeEl.appendChild(homeCount);
+const homeEnter = mk("button", "margin-top:10px;width:min(78vw,280px);border:0;border-radius:26px;background:#ffd93d;color:#222;font:800 20px sans-serif;padding:15px 0;box-shadow:0 4px 14px rgba(0,0,0,.35);", "입장");
+homeEnter.type = "button";
+const homeCust = mk("button", "width:min(78vw,280px);border:2px solid rgba(255,255,255,.5);border-radius:26px;background:transparent;color:#fff;font:700 16px sans-serif;padding:11px 0;", "🧑 캐릭터 변경");
+homeCust.type = "button";
+homeEl.appendChild(homeEnter); homeEl.appendChild(homeCust);
+homeEl.appendChild(mk("div", "position:absolute;bottom:16px;left:0;right:0;font:11px sans-serif;opacity:.55;", "비공식 팬 프로젝트"));
+document.body.appendChild(homeEl);
+
+let screenNow = "home";
+function setScreen(s) {
+  screenNow = s;
+  homeEl.style.display = s === "home" ? "flex" : "none";
+  $("enter").style.display = s === "custom" ? "" : "none";
+  if (s === "home") {
+    const nm = lsGet(NICK_KEY, "");
+    homeSub.textContent = nm ? `닉네임: ${nm}` : "처음이시면 캐릭터를 꾸미고 입장해요";
+    homeEnter.textContent = "입장";
+  }
+}
+/* 캐릭터 꾸미기 화면에 '홈으로' 버튼 */
+try {
+  const box = $("enter").querySelector(".box") || $("enter");
+  const back = mk("button", "display:block;margin:0 auto 8px;border:0;background:none;color:#fff;font:700 14px sans-serif;opacity:.85;", "← 홈으로");
+  back.type = "button"; back.addEventListener("click", () => setScreen("home"));
+  box.insertBefore(back, box.firstChild);
+} catch (e) { console.log("홈으로 버튼 오류", e); }
+{ const sv = lsGet(NICK_KEY, ""); if (sv) $("nick").value = sv; }
+
+homeCust.addEventListener("click", () => setScreen("custom"));
+homeEnter.addEventListener("click", () => {
+  const sv = lsGet(NICK_KEY, "");
+  if (!sv) { toast("먼저 닉네임을 정하고 캐릭터를 꾸며 주세요"); setScreen("custom"); return; }
+  $("nick").value = sv;
+  $("enterBtn").click();
+});
+/* 입장에 성공하면 화면 정리 + 닉네임 기억, 접속 인원 표시 */
+setInterval(() => {
+  if (inGame) { if (screenNow !== "game") setScreen("game"); if (myName) lsSet(NICK_KEY, myName); }
+  if (screenNow === "home") {
+    const n = Object.keys(lastPlayers || {}).length;
+    homeCount.textContent = `🟢 지금 접속 중 ${n}명`;
+  }
+}, 500);
+$("exitBtn").addEventListener("click", () => setScreen("home"));
+setScreen("home");
+
 addEventListener("resize", () => {
   renderer.setSize(innerWidth, innerHeight);
   camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix();
