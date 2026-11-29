@@ -84,12 +84,12 @@ export function buildExterior(THREE, scene, P) {
     grass.rotation.x = -Math.PI / 2; grass.position.y = -0.03; scene.add(grass);
 
     const pave = canvasTex(512, 512, (g, w, h) => {
-      g.fillStyle = "#857a6b"; g.fillRect(0, 0, w, h);
+      g.fillStyle = "#6f6a63"; g.fillRect(0, 0, w, h);
       const T = 256;
       for (let ty = 0; ty < 2; ty++) {
         for (let tx = 0; tx < 2; tx++) {
           const rust = (tx + ty) % 2 === 1;
-          const base = rust ? [201, 135, 104] : [214, 190, 138];
+          const base = rust ? [150, 144, 138] : [176, 171, 163];
           g.save();
           g.beginPath(); g.rect(tx * T + 2, ty * T + 2, T - 4, T - 4); g.clip();
           for (let r = 0; r < 16; r++) {
@@ -120,7 +120,7 @@ export function buildExterior(THREE, scene, P) {
         g.fillStyle = "#3a4552"; g.fillRect(0, y + 6, w, 4);
       }
       g.fillStyle = "#f1eee6"; g.fillRect(0, h * 0.62, w, h * 0.08);
-      g.fillStyle = "#e5dbc3"; g.fillRect(0, h * 0.70, w, h * 0.30);
+      g.fillStyle = "#f3f0e8"; g.fillRect(0, h * 0.70, w, h * 0.30);
       for (let x = 0; x < w; x += 64) {
         g.fillStyle = "#a9bec5"; g.fillRect(x + 6, h * 0.74, 52, h * 0.20);
         g.fillStyle = "#c9bfa6"; g.fillRect(x, h * 0.70, 4, h * 0.30);
@@ -330,7 +330,7 @@ export function buildExterior(THREE, scene, P) {
     });
   });
 
-  /* ---------- 통과 못 하게 막기 (나무, 기둥, 삼각형 받침, 포토존, 초승달) ---------- */
+  /* ---------- 통과 못 하게 막기 (나무, 기둥, 포토존, 초승달) ---------- */
   const PR = 0.5;   // 캐릭터 크기
   let warned = false;
   const tick = () => {
