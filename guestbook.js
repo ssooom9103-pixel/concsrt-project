@@ -206,7 +206,7 @@ export function init(ctx) {
     let busy = false;
     bSave.addEventListener("click", async () => {
       if (busy) return;
-      const text = ta.value.replace(/[\u0000-\u0009\u000b-\u001f\u007f​-‏‪-‮⁠-⁤﻿]/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+      const text = ta.value.replace(/[\u0000-\u0009\u000b-\u001f\u007f​-‏‪-‮⁠-⁤ ]/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
       if (!text) { toast("내용을 적어 주세요"); return; }
       if (Array.from(text).length > MAX_LEN) { toast(`${MAX_LEN}자 이내로 적어 주세요`); return; }
       if (BAD(text)) { toast("사용할 수 없는 표현이나 링크가 들어 있어요"); return; }
@@ -276,7 +276,20 @@ export function init(ctx) {
     note.appendChild(el("div", "flex:1;overflow:auto;font:15px sans-serif;line-height:1.45;color:#222;white-space:pre-wrap;word-break:break-all;", p.m));
     note.appendChild(el("div", "font:600 11px sans-serif;color:#555;text-align:right;margin-top:4px;", dateText(p.t)));
     body.appendChild(note);
-    if (!mine) return;
+    if (!mine) {
+      if (ctx.getIsAdmin && ctx.getIsAdmin()) {                  /* 관리자: 다른 사람 글도 지울 수 있어요 (서버 규칙이 한 번 더 확인해요) */
+        const ab = el("button", "display:block;margin:10px auto;border:0;border-radius:12px;background:#e5484d;color:#fff;font:700 13px sans-serif;padding:9px 18px;", "관리자: 이 글 지우기");
+        ab.type = "button";
+        let armed2 = 0;
+        ab.addEventListener("click", async () => {
+          if (!armed2) { armed2 = 1; ab.textContent = "한 번 더 누르면 지워요"; setTimeout(() => { armed2 = 0; ab.textContent = "관리자: 이 글 지우기"; }, 3000); return; }
+          try { await remove(ref(db, `rooms/${ROOM}/guestbook/posts/${p.uid}`)); toast("글을 지웠어요"); detail = null; await load(); renderPhone(); }
+          catch (e) { toast("지우지 못했어요 (Firebase 규칙 확인 필요)"); console.log(e); }
+        });
+        body.appendChild(ab);
+      }
+      return;
+    }
     const sw = el("div", "display:flex;gap:9px;justify-content:center;margin:12px 0;");
     COLORS.forEach((c, i) => {
       const b = el("button", `width:28px;height:28px;border-radius:50%;border:3px solid ${i === p.c ? "#333" : "transparent"};background:${c};padding:0;box-shadow:0 1px 3px rgba(0,0,0,.3);`);
