@@ -388,7 +388,7 @@ ready.then(() => {
   onValue(ref(db, `rooms/${ROOM}/videoOff`), (s) => { const off = s.val() === true; if (off !== videoOff) { videoOff = off; applyVideoOff(); } }, () => {});
   onValue(videoRef, (s) => {                                    /* 운영자가 '처음부터'를 누르면 시작 시각이 바뀌어요 */
     const v = s.val();
-    if (v && v.id === VIDEO_ID && v.startAt && videoStart != null && v.startAt !== videoStart) { videoStart = v.startAt; if (inGame) syncVideo(); }
+    if (v && v.id === VIDEO_ID && v.startAt && videoStart != null && v.startAt !== videoStart) { videoStart = v.startAt; ignoreSyncBefore = serverNow(); if (inGame) { syncVideo(); if (isHost) setTimeout(() => publishSync(), 1500); } }
   }, () => {});
 }).catch(() => {});
 
@@ -399,25 +399,70 @@ async function ensureVideoStart() {
   });
   videoStart = res.snapshot.val().startAt;
 }
+/* 영상 기준: 지금 접속한 사람 중 가장 먼저 기준이 된 사람(기준자)의 재생 위치를 모두가 따라가요.
+   기준자가 나가면 다른 사람이 이어받고, 기준자가 아무도 없으면 서버 시계(videoStart)로 맞춰요 */
+const syncRef = ref(db, `rooms/${ROOM}/sync`);
+let hostSync = null, isHost = false, claiming = false, ignoreSyncBefore = 0;
+const SYNC_FRESH = 15000;
+const hostFresh = () => hostSync && hostSync.at >= ignoreSyncBefore && serverNow() - hostSync.at <= SYNC_FRESH;
 function expectedPos() {
   const dur = yt.getDuration();
   if (!dur) return null;
-  return (((serverNow() - videoStart) / 1000) % dur + dur) % dur;
+  const sec = hostFresh() ? hostSync.pos + (serverNow() - hostSync.at) / 1000 : (serverNow() - videoStart) / 1000;
+  return ((sec % dur) + dur) % dur;
 }
+function publishSync() {
+  if (!isHost || !inGame || !ytReady || videoOff) return;
+  try {
+    const pos = yt.getPlayerState() === 1 ? yt.getCurrentTime() : null;
+    if (pos == null) return;
+    set(syncRef, { host: myId, pos, at: serverNow() }).catch(() => {});
+  } catch (e) {}
+}
+async function tryClaim() {
+  if (claiming || !inGame || !ytReady || videoOff || videoStart == null || !myId) return;
+  try { if (yt.getPlayerState() !== 1) return; } catch (e) { return; }
+  claiming = true;
+  try {
+    const pos = yt.getCurrentTime();
+    const res = await runTransaction(syncRef, (cur) => {
+      if (cur && cur.host && serverNow() - cur.at <= SYNC_FRESH) return;
+      return { host: myId, pos, at: serverNow() };
+    });
+    if (res.committed) { try { onDisconnect(syncRef).remove(); } catch (e) {} }
+  } catch (e) {}
+  claiming = false;
+}
+ready.then(() => {
+  onValue(syncRef, (s) => {
+    hostSync = s.val();
+    isHost = !!(hostSync && hostSync.host === myId);
+    if (!inGame) return;
+    if (!hostSync) { setTimeout(tryClaim, 300 + Math.random() * 1200); return; }
+    if (!isHost) {                                              /* 기준자와 1.5초 넘게 차이 나면 맞춰요 */
+      try { const p = expectedPos(); if (p != null && yt.getPlayerState() === 1 && Math.abs(yt.getCurrentTime() - p) > 1.5) syncVideo(); } catch (e) {}
+    }
+  }, () => {});
+}).catch(() => {});
 function syncVideo() {
   if (videoOff || !ytReady || videoStart == null) return;
   const p = expectedPos();
   if (p == null) return;
   try { yt.seekTo(p, true); yt.playVideo(); } catch (e) {}
 }
+setInterval(() => {                                             /* 5초마다: 기준자는 자기 위치를 알리고, 기준자가 없으면 내가 기준자가 돼요 */
+  if (!inGame || !ytReady || videoStart == null) return;
+  if (isHost) publishSync();
+  else if (!hostFresh()) tryClaim();
+}, 5000);
 setInterval(() => {
   if (!inGame || !ytReady || videoStart == null || ctl) return;
   try {
     const st = yt.getPlayerState(), p = expectedPos();
     if (p == null) return;
-    if (st === 1) { if (Math.abs(yt.getCurrentTime() - p) > 3) syncVideo(); }
+    if (st === 1) { if (Math.abs(yt.getCurrentTime() - p) > 2.5) syncVideo(); }
   } catch (e) {}
-}, 10000);
+}, 5000);
 setInterval(() => {
   if (!inGame || !ytReady || videoStart == null || ctl) return;
   try { const st = yt.getPlayerState(); if ([-1, 0, 2, 5].includes(st)) syncVideo(); } catch (e) {}
@@ -1896,6 +1941,7 @@ $("enterBtn").addEventListener("click", async () => {
     try { onDisconnect(myRef).remove(); } catch (e) {}
     sendState(true);
     syncVideo();
+    setTimeout(tryClaim, 2500);                                 /* 영상이 나오기 시작하면 기준자 확인 */
     applyPlayers(lastPlayers);
   } finally {
     entering = false;
@@ -1903,6 +1949,7 @@ $("enterBtn").addEventListener("click", async () => {
 });
 $("exitBtn").addEventListener("click", () => {
   inGame = false;
+  if (isHost) { remove(syncRef).catch(() => {}); isHost = false; }   /* 기준자가 나가면 다음 사람이 이어받아요 */
   setCtl(false);
   try { yt && yt.pauseVideo(); } catch (e) {}
   if (myRef) remove(myRef).catch(() => {});
