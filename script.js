@@ -434,6 +434,7 @@ function setCtl(on) {
   else syncVideo();
 }
 $("ctlBtn").addEventListener("click", () => setCtl(!ctl));
+$("syncBtn").textContent = "영상 새로고침";                          /* 이름만 바꿨어요 (보이는 시점은 그대로) */
 $("syncBtn").addEventListener("click", () => syncVideo());
 
 /* 디버그 */
