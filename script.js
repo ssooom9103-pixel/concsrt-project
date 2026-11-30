@@ -87,14 +87,14 @@ const ready = (async () => {
   myRef = ref(db, `rooms/${ROOM}/players/${myId}`);
 })();
 ready.catch(() => {});
-/* 관리자 명단: Firebase 데이터 admins/<uid> = true (콘솔에서만 쓸 수 있어요) */
+/* 운영자 명단: Firebase 데이터 admins/<uid> = true (콘솔에서만 쓸 수 있어요) */
 const ADMINS = new Set(); let isAdmin = false;
 ready.then(() => {
   onValue(ref(db, "admins"), (s) => {
     ADMINS.clear(); const v = s.val() || {};
     for (const k of Object.keys(v)) if (v[k] === true) ADMINS.add(k);
     isAdmin = ADMINS.has(myId);
-    for (const id of Object.keys(remotes)) { scene.remove(remotes[id].g); delete remotes[id]; }   /* 이름표(관리자 표시)를 다시 만들어요 */
+    for (const id of Object.keys(remotes)) { scene.remove(remotes[id].g); delete remotes[id]; }   /* 이름표(운영자 표시)를 다시 만들어요 */
     try { applyPlayers(lastPlayers); } catch (e) {}
     for (const f of EXT.onAdmin) { try { f(); } catch (e) {} }
   }, () => {});
@@ -375,7 +375,7 @@ window.onYouTubeIframeAPIReady = () => {
 };
 { const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); }
 
-/* 관리자가 영상을 끄면(rooms/<방>/videoOff = true) 모두에게 영상이 멈추고 검은 안내 화면이 나와요 */
+/* 운영자가 영상을 끄면(rooms/<방>/videoOff = true) 모두에게 영상이 멈추고 검은 안내 화면이 나와요 */
 const offCover = document.createElement("div");
 offCover.style.cssText = "position:absolute;inset:0;background:#0b0b10;color:#fff;display:none;align-items:center;justify-content:center;font:700 44px sans-serif;text-align:center;z-index:5;";
 offCover.textContent = "영상이 잠시 중단되었어요";
@@ -386,7 +386,7 @@ function applyVideoOff() {
 }
 ready.then(() => {
   onValue(ref(db, `rooms/${ROOM}/videoOff`), (s) => { const off = s.val() === true; if (off !== videoOff) { videoOff = off; applyVideoOff(); } }, () => {});
-  onValue(videoRef, (s) => {                                    /* 관리자가 '처음부터'를 누르면 시작 시각이 바뀌어요 */
+  onValue(videoRef, (s) => {                                    /* 운영자가 '처음부터'를 누르면 시작 시각이 바뀌어요 */
     const v = s.val();
     if (v && v.id === VIDEO_ID && v.startAt && videoStart != null && v.startAt !== videoStart) { videoStart = v.startAt; if (inGame) syncVideo(); }
   }, () => {});
@@ -469,9 +469,9 @@ function makeLabel(text, admin) {
   x.fillStyle = "rgba(0,0,0,0.55)";
   x.beginPath(); if (x.roundRect) x.roundRect(4, 8, W - 8, 48, 20); else x.rect(4, 8, W - 8, 48); x.fill();
   x.textAlign = "center"; x.textBaseline = "middle";
-  if (admin) {                                                  /* 빨간 '관리자' 표시 */
+  if (admin) {                                                  /* 빨간 '운영자' 표시 */
     x.fillStyle = "#e5484d"; x.beginPath(); if (x.roundRect) x.roundRect(14, 15, 90, 34, 15); else x.rect(14, 15, 90, 34); x.fill();
-    x.fillStyle = "#fff"; x.font = "bold 23px sans-serif"; x.fillText("관리자", 59, 33);
+    x.fillStyle = "#fff"; x.font = "bold 23px sans-serif"; x.fillText("운영자", 59, 33);
   }
   x.fillStyle = "#fff"; x.font = "bold 30px sans-serif";
   x.fillText(text, admin ? 112 + (W - 112 - 12) / 2 : 128, 33, admin ? W - 112 - 16 : 230);
@@ -1219,7 +1219,7 @@ function feedLine(msg) {
   if (!PH.feed) return;
   const l = mk("div", "background:rgba(0,0,0,.5);color:#fff;font:600 13px sans-serif;padding:5px 10px;border-radius:12px;max-width:62vw;word-break:break-all;transition:opacity .6s;");
   const n = mk("span", "color:#ffd93d;margin-right:6px;", msg.n);
-  if (ADMINS.has(msg.u)) l.appendChild(mk("span", "background:#e5484d;color:#fff;border-radius:6px;padding:1px 5px;margin-right:5px;font:700 11px sans-serif;", "관리자"));
+  if (ADMINS.has(msg.u)) l.appendChild(mk("span", "background:#e5484d;color:#fff;border-radius:6px;padding:1px 5px;margin-right:5px;font:700 11px sans-serif;", "운영자"));
   l.appendChild(n); l.appendChild(document.createTextNode(msg.m));
   PH.feed.appendChild(l);
   while (PH.feed.children.length > 4) PH.feed.removeChild(PH.feed.firstChild);
@@ -1231,7 +1231,7 @@ function chatRow(msg) {
   const row = mk("div", `display:flex;flex-direction:column;align-items:${mine ? "flex-end" : "flex-start"};margin:6px 0;`);
   if (!mine) {
     const nm = mk("div", "font:600 11px sans-serif;color:#667;margin:0 6px 2px;", "");
-    if (ADMINS.has(msg.u)) nm.appendChild(mk("span", "background:#e5484d;color:#fff;border-radius:6px;padding:1px 5px;margin-right:4px;font:700 10px sans-serif;", "관리자"));
+    if (ADMINS.has(msg.u)) nm.appendChild(mk("span", "background:#e5484d;color:#fff;border-radius:6px;padding:1px 5px;margin-right:4px;font:700 10px sans-serif;", "운영자"));
     nm.appendChild(document.createTextNode(msg.n));
     row.appendChild(nm);
   }
@@ -1397,6 +1397,7 @@ function buildMeView() {
   cb.appendChild(ME.cust); body.appendChild(cb);
 
   v.appendChild(body);
+  v._body = body;                                               /* 로그인/운영자 창이 꾸미기 바로 아래에 붙도록 */
   return v;
 }
 function renderMe() {
