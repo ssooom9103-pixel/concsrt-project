@@ -277,12 +277,12 @@ export function init(ctx) {
     note.appendChild(el("div", "font:600 11px sans-serif;color:#555;text-align:right;margin-top:4px;", dateText(p.t)));
     body.appendChild(note);
     if (!mine) {
-      if (ctx.getIsAdmin && ctx.getIsAdmin()) {                  /* 관리자: 다른 사람 글도 지울 수 있어요 (서버 규칙이 한 번 더 확인해요) */
-        const ab = el("button", "display:block;margin:10px auto;border:0;border-radius:12px;background:#e5484d;color:#fff;font:700 13px sans-serif;padding:9px 18px;", "관리자: 이 글 지우기");
+      if (ctx.getIsAdmin && ctx.getIsAdmin()) {                  /* 운영자: 다른 사람 글도 지울 수 있어요 (서버 규칙이 한 번 더 확인해요) */
+        const ab = el("button", "display:block;margin:10px auto;border:0;border-radius:12px;background:#e5484d;color:#fff;font:700 13px sans-serif;padding:9px 18px;", "운영자: 이 글 지우기");
         ab.type = "button";
         let armed2 = 0;
         ab.addEventListener("click", async () => {
-          if (!armed2) { armed2 = 1; ab.textContent = "한 번 더 누르면 지워요"; setTimeout(() => { armed2 = 0; ab.textContent = "관리자: 이 글 지우기"; }, 3000); return; }
+          if (!armed2) { armed2 = 1; ab.textContent = "한 번 더 누르면 지워요"; setTimeout(() => { armed2 = 0; ab.textContent = "운영자: 이 글 지우기"; }, 3000); return; }
           try { await remove(ref(db, `rooms/${ROOM}/guestbook/posts/${p.uid}`)); toast("글을 지웠어요"); detail = null; await load(); renderPhone(); }
           catch (e) { toast("지우지 못했어요 (Firebase 규칙 확인 필요)"); console.log(e); }
         });
