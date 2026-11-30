@@ -2095,9 +2095,11 @@ const EXT_CTX = {
   getPhoneView: () => phoneView, showView, openPhone, closePhone,
   ACCT_KEYS, needGate, markGateShown: () => { gateShown = true; }, gateDone: () => gateResolve(),
 };
+setTimeout(() => { const b = document.getElementById("boot"); if (b) b.remove(); }, 20000);   /* 안전장치: 로딩 화면이 남지 않게 */
 for (const f of ["./account.js", "./guestbook.js", "./photo.js", "./admin.js"]) {
   import(f + "?t=" + Date.now()).then((m) => m.init(EXT_CTX)).catch((e) => {
     console.log("확장 기능 오류", f, e);
+    if (f === "./account.js") { const b = document.getElementById("boot"); if (b) b.remove(); }
     if (f === "./account.js" && !gateShown) gateResolve();      /* 계정 파일이 안 열려도 게스트로는 들어갈 수 있게 */
   });
 }
