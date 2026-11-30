@@ -1,9 +1,9 @@
 /* ============================================================
-   관리자 (admin.js)
-   - 관리자도 일반 사람처럼 아이디/비밀번호로 로그인해요 (account.js)
-   - 로그인한 계정의 uid가 Firebase 데이터 admins/<uid> = true 에 있어야 관리자예요 (콘솔에서만 적을 수 있어요)
-   - 관리자 기능은 서버(Firebase 규칙)가 다시 확인해요. 화면만 바꿔서는 쓸 수 없어요
-     · 이름 옆 '관리자' 표시 (script.js)
+   운영자 (admin.js)
+   - 운영자도 일반 사람처럼 아이디/비밀번호로 로그인해요 (account.js)
+   - 로그인한 계정의 uid가 Firebase 데이터 admins/<uid> = true 에 있어야 운영자예요 (콘솔에서만 적을 수 있어요)
+   - 운영자 기능은 서버(Firebase 규칙)가 다시 확인해요. 화면만 바꿔서는 쓸 수 없어요
+     · 이름 옆 '운영자' 표시 (script.js)
      · 방명록 글 지우기 (guestbook.js)
      · 영상 처음부터 다시 / 영상 끄기·켜기 (이 파일)
    ============================================================ */
@@ -16,15 +16,15 @@ export function init(ctx) {
   const offRef = ref(db, `rooms/${ROOM}/videoOff`);
   let videoOff = false;
 
-  const foot = el("div", "flex:none;padding:8px 12px 10px;border-top:1px solid #dde;background:#f7f8fb;");
-  PH.me.appendChild(foot);
+  const foot = el("div", "margin:8px 0 4px;padding:10px 12px;background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.1);");
+  (PH.me._body || PH.me).appendChild(foot);
   const mkBtn = (txt, css, fn) => { const b = el("button", "border:0;border-radius:12px;font:700 13px sans-serif;padding:10px 12px;" + css, txt); b.type = "button"; b.addEventListener("click", fn); return b; };
 
   function render() {
     foot.textContent = "";
     foot.style.display = ctx.getIsAdmin() ? "block" : "none";
     if (ctx.getIsAdmin()) {
-      foot.appendChild(el("div", "font:700 13px sans-serif;color:#c22;margin-bottom:8px;", "관리자 모드"));
+      foot.appendChild(el("div", "font:700 13px sans-serif;color:#c22;margin-bottom:8px;", "운영자 모드"));
       const row = el("div", "display:flex;gap:8px;flex-wrap:wrap;");
       row.appendChild(mkBtn("영상 처음부터", "background:#eaf1ff;color:#2a5bd7;", async () => {
         try { await set(videoRef, { id: ctx.VIDEO_ID, startAt: ctx.serverNow() }); toast("영상을 처음부터 다시 시작했어요"); }
