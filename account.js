@@ -226,6 +226,7 @@ export function init(ctx) {
     }
   }
   ctx.ready.then(renderFoot).catch(() => {});
+  const boot = document.getElementById("boot"); if (boot) boot.remove();   /* index.html의 처음 로딩 화면은 시작 화면이 뜨면 치워요 */
   PH.me.addEventListener("click", () => {});
 
   /* ---------------- 계정 삭제 ---------------- */
