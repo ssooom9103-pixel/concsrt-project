@@ -67,11 +67,38 @@ const serverNow = () => Date.now() + timeOffset;
 const videoRef = ref(db, `rooms/${ROOM}/video`);
 const playersRef = ref(db, `rooms/${ROOM}/players`);
 let myId = null, myRef = null;
-const ready = signInAnonymously(auth).then((cred) => {
-  myId = cred.user.uid;
+/* 계정: 로그인한 사람은 서버에 저장된 폰 속 정보를 먼저 불러와요 (아래 코드들이 읽기 전에) */
+const ACCT_KEYS = [["tk", "tickets_v1"], ["nick", "nick_v1"], ["st", "status_v1"], ["cust", "lucyCust2"], ["fx", "fxq_v1"], ["cam", "camSet_v1"], ["rc", "colorRecent_v1"]];
+try { await auth.authStateReady(); } catch (e) {}
+if (auth.currentUser && !auth.currentUser.isAnonymous) {
+  try {
+    const snap = await Promise.race([get(ref(db, `users/${auth.currentUser.uid}/data`)), new Promise((r) => setTimeout(() => r(null), 5000))]);
+    const d = snap && snap.val ? snap.val() : null;
+    if (d) for (const [k, key] of ACCT_KEYS) { if (typeof d[k] === "string") { try { localStorage.setItem(key, d[k]); } catch (e) {} } }
+  } catch (e) { console.log("계정 정보 불러오기 실패", e); }
+}
+let gateResolve = null, gateShown = false;
+const gatePromise = new Promise((r) => { gateResolve = r; });
+const needGate = () => !(auth.currentUser && !auth.currentUser.isAnonymous);
+const ready = (async () => {
+  if (needGate()) await gatePromise;                            /* 시작 화면에서 '게스트로 시작'을 눌러야 익명 로그인해요 */
+  const user = auth.currentUser || (await signInAnonymously(auth)).user;
+  myId = user.uid;
   myRef = ref(db, `rooms/${ROOM}/players/${myId}`);
-});
+})();
 ready.catch(() => {});
+/* 관리자 명단: Firebase 데이터 admins/<uid> = true (콘솔에서만 쓸 수 있어요) */
+const ADMINS = new Set(); let isAdmin = false;
+ready.then(() => {
+  onValue(ref(db, "admins"), (s) => {
+    ADMINS.clear(); const v = s.val() || {};
+    for (const k of Object.keys(v)) if (v[k] === true) ADMINS.add(k);
+    isAdmin = ADMINS.has(myId);
+    for (const id of Object.keys(remotes)) { scene.remove(remotes[id].g); delete remotes[id]; }   /* 이름표(관리자 표시)를 다시 만들어요 */
+    try { applyPlayers(lastPlayers); } catch (e) {}
+    for (const f of EXT.onAdmin) { try { f(); } catch (e) {} }
+  }, () => {});
+}).catch(() => {});
 
 /* ============ 4. Three.js 기본 ============ */
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
@@ -329,7 +356,7 @@ function updateVideoQuad() {
 }
 
 /* ============ 6. 유튜브 + 동기화 ============ */
-let yt = null, ytReady = false, videoStart = null, inGame = false;
+let yt = null, ytReady = false, videoStart = null, inGame = false, videoOff = false;
 let ctl = false, ctlTimer = null;
 window.onYouTubeIframeAPIReady = () => {
   yt = new YT.Player("ytplayer", {
@@ -341,12 +368,29 @@ window.onYouTubeIframeAPIReady = () => {
         try { yt.unloadModule("captions"); } catch (e) {}
         if (!inGame) return;
         if (ev.data === 0) syncVideo();
-        if (ev.data === 2 && !ctl) setTimeout(() => { if (inGame && !ctl) try { yt.playVideo(); } catch (e) {} }, 300);
+        if (ev.data === 2 && !ctl) setTimeout(() => { if (inGame && !ctl && !videoOff) try { yt.playVideo(); } catch (e) {} }, 300);
       },
     },
   });
 };
 { const s = document.createElement("script"); s.src = "https://www.youtube.com/iframe_api"; document.head.appendChild(s); }
+
+/* 관리자가 영상을 끄면(rooms/<방>/videoOff = true) 모두에게 영상이 멈추고 검은 안내 화면이 나와요 */
+const offCover = document.createElement("div");
+offCover.style.cssText = "position:absolute;inset:0;background:#0b0b10;color:#fff;display:none;align-items:center;justify-content:center;font:700 44px sans-serif;text-align:center;z-index:5;";
+offCover.textContent = "영상이 잠시 중단되었어요";
+videoBox.appendChild(offCover);
+function applyVideoOff() {
+  offCover.style.display = videoOff ? "flex" : "none";
+  if (videoOff) { try { yt.pauseVideo(); } catch (e) {} } else syncVideo();
+}
+ready.then(() => {
+  onValue(ref(db, `rooms/${ROOM}/videoOff`), (s) => { const off = s.val() === true; if (off !== videoOff) { videoOff = off; applyVideoOff(); } }, () => {});
+  onValue(videoRef, (s) => {                                    /* 관리자가 '처음부터'를 누르면 시작 시각이 바뀌어요 */
+    const v = s.val();
+    if (v && v.id === VIDEO_ID && v.startAt && videoStart != null && v.startAt !== videoStart) { videoStart = v.startAt; if (inGame) syncVideo(); }
+  }, () => {});
+}).catch(() => {});
 
 async function ensureVideoStart() {
   const res = await runTransaction(videoRef, (cur) => {
@@ -361,7 +405,7 @@ function expectedPos() {
   return (((serverNow() - videoStart) / 1000) % dur + dur) % dur;
 }
 function syncVideo() {
-  if (!ytReady || videoStart == null) return;
+  if (videoOff || !ytReady || videoStart == null) return;
   const p = expectedPos();
   if (p == null) return;
   try { yt.seekTo(p, true); yt.playVideo(); } catch (e) {}
@@ -418,15 +462,21 @@ const LINE_M = new THREE.MeshBasicMaterial({ color: 0x4a4048, side: THREE.BackSi
 const ARM_X = 0.56, ARM_Y = 0.95, LEG_X = 0.2, LEG_Y = 0.3;
 const AV_SCALE = 0.9;   /* 캐릭터 전체 크기(키 약 1.6m) */
 
-function makeLabel(text) {
-  const c = document.createElement("canvas"); c.width = 256; c.height = 64;
+function makeLabel(text, admin) {
+  const W = admin ? 360 : 256;
+  const c = document.createElement("canvas"); c.width = W; c.height = 64;
   const x = c.getContext("2d");
   x.fillStyle = "rgba(0,0,0,0.55)";
-  x.beginPath(); if (x.roundRect) x.roundRect(4, 8, 248, 48, 20); else x.rect(4, 8, 248, 48); x.fill();
-  x.fillStyle = "#fff"; x.font = "bold 30px sans-serif"; x.textAlign = "center"; x.textBaseline = "middle";
-  x.fillText(text, 128, 33, 230);
+  x.beginPath(); if (x.roundRect) x.roundRect(4, 8, W - 8, 48, 20); else x.rect(4, 8, W - 8, 48); x.fill();
+  x.textAlign = "center"; x.textBaseline = "middle";
+  if (admin) {                                                  /* 빨간 '관리자' 표시 */
+    x.fillStyle = "#e5484d"; x.beginPath(); if (x.roundRect) x.roundRect(14, 15, 90, 34, 15); else x.rect(14, 15, 90, 34); x.fill();
+    x.fillStyle = "#fff"; x.font = "bold 23px sans-serif"; x.fillText("관리자", 59, 33);
+  }
+  x.fillStyle = "#fff"; x.font = "bold 30px sans-serif";
+  x.fillText(text, admin ? 112 + (W - 112 - 12) / 2 : 128, 33, admin ? W - 112 - 16 : 230);
   const sp = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(c), transparent: true }));
-  sp.scale.set(2.4, 0.6, 1); sp.position.y = 2.5;
+  sp.scale.set(2.4 * W / 256, 0.6, 1); sp.position.y = 2.5;
   return sp;
 }
 
@@ -540,7 +590,7 @@ function makeAvatar(name, o) {
     armL: mk(-ARM_X, ARM_Y, 0.08, 0.18), armR: mk(ARM_X, ARM_Y, 0.08, 0.18),
     legL: mk(-LEG_X, LEG_Y, 0.11, 0.08), legR: mk(LEG_X, LEG_Y, 0.11, 0.08),
   };
-  if (name) g.add(makeLabel(name));
+  if (name) g.add(makeLabel(name, o.admin));
   g.scale.setScalar(AV_SCALE);
   return g;
 }
@@ -583,7 +633,7 @@ if (SHOW_BAND_DUMMY) {
 }
 
 /* 확장 기능(별도 파일)이 끼어들 자리: 충돌 / 행동 버튼 / 폰 화면 */
-const EXT = { blockers: [], actions: [], onView: {} };
+const EXT = { blockers: [], actions: [], onView: {}, onAdmin: [] };
 
 /* ============ 8. 충돌 / 높이 ============ */
 /* ---- 티켓 부스 / 게이트 위치 (충돌 계산에도 같이 씀) ---- */
@@ -985,15 +1035,15 @@ async function cleanupOldChat() {
 /* ============ 10. 온라인 플레이어 ============ */
 const remotes = {};
 let lastPlayers = {};
-const sigOf = (d) => [d.name, d.c, d.hc, d.f, d.b, d.h].join("|");
-function spawnRemote(d) {
+const sigOf = (d, id) => [d.name, d.c, d.hc, d.f, d.b, d.h].join("|") + (ADMINS.has(id) ? "|A" : "");
+function spawnRemote(d, id) {
   const g = makeAvatar(cleanName(d.name) || "관객", {
     shirt: hexOf(okHex(d.c, "#ffffff")), hair: hexOf(okHex(d.hc, "#4a3426")),
-    face: d.f | 0, blush: !!d.b, hs: d.h | 0
+    face: d.f | 0, blush: !!d.b, hs: d.h | 0, admin: ADMINS.has(id)
   });
   g.position.set(d.x || 0, d.y || 0, d.z || 0);
   scene.add(g);
-  return { g, sig: sigOf(d), speed: 0 };
+  return { g, sig: sigOf(d, id), speed: 0 };
 }
 function applyPlayers(v) {
   for (const id of Object.keys(remotes)) {
@@ -1005,9 +1055,9 @@ function applyPlayers(v) {
     const d = v[id];
     if (!d) continue;
     let r = remotes[id];
-    if (!r || r.sig !== sigOf(d)) {
+    if (!r || r.sig !== sigOf(d, id)) {
       if (r) scene.remove(r.g);
-      r = remotes[id] = spawnRemote(d);
+      r = remotes[id] = spawnRemote(d, id);
     }
     Object.assign(r, { tx: d.x || 0, ty: d.y || 0, tz: d.z || 0, try_: d.ry || 0, em: d.em || "", et: d.et || 0, t: d.t || serverNow() });
   }
@@ -1169,6 +1219,7 @@ function feedLine(msg) {
   if (!PH.feed) return;
   const l = mk("div", "background:rgba(0,0,0,.5);color:#fff;font:600 13px sans-serif;padding:5px 10px;border-radius:12px;max-width:62vw;word-break:break-all;transition:opacity .6s;");
   const n = mk("span", "color:#ffd93d;margin-right:6px;", msg.n);
+  if (ADMINS.has(msg.u)) l.appendChild(mk("span", "background:#e5484d;color:#fff;border-radius:6px;padding:1px 5px;margin-right:5px;font:700 11px sans-serif;", "관리자"));
   l.appendChild(n); l.appendChild(document.createTextNode(msg.m));
   PH.feed.appendChild(l);
   while (PH.feed.children.length > 4) PH.feed.removeChild(PH.feed.firstChild);
@@ -1178,7 +1229,12 @@ function feedLine(msg) {
 function chatRow(msg) {
   const mine = msg.u === myId;
   const row = mk("div", `display:flex;flex-direction:column;align-items:${mine ? "flex-end" : "flex-start"};margin:6px 0;`);
-  if (!mine) row.appendChild(mk("div", "font:600 11px sans-serif;color:#667;margin:0 6px 2px;", msg.n));
+  if (!mine) {
+    const nm = mk("div", "font:600 11px sans-serif;color:#667;margin:0 6px 2px;", "");
+    if (ADMINS.has(msg.u)) nm.appendChild(mk("span", "background:#e5484d;color:#fff;border-radius:6px;padding:1px 5px;margin-right:4px;font:700 10px sans-serif;", "관리자"));
+    nm.appendChild(document.createTextNode(msg.n));
+    row.appendChild(nm);
+  }
   const line = mk("div", `display:flex;align-items:flex-end;gap:5px;flex-direction:${mine ? "row-reverse" : "row"};`);
   line.appendChild(mk("div", `background:${mine ? "#4d96ff" : "#fff"};color:${mine ? "#fff" : "#222"};font:500 14px sans-serif;padding:7px 11px;border-radius:16px;max-width:170px;word-break:break-all;box-shadow:0 1px 2px rgba(0,0,0,.12);`, msg.m));
   line.appendChild(mk("div", "font:10px sans-serif;color:#99a;", hhmm(msg.t)));
@@ -1984,11 +2040,15 @@ animate();
 
 /* ============ 13. 확장 기능 불러오기 (파일 하나 = 기능 하나) ============ */
 const EXT_CTX = {
-  THREE, scene, camera, renderer, db, ROOM, EXT, PH, toast, me, ready,
+  THREE, scene, camera, renderer, db, auth, ROOM, VIDEO_ID, EXT, PH, toast, me, ready,
   serverNow, hasBad, LINK_RE, cleanName, cleanMsg, bindWarn,
-  getMyId: () => myId, getMyName: () => myName, getInGame: () => inGame,
+  getMyId: () => myId, getMyName: () => myName, getInGame: () => inGame, getIsAdmin: () => isAdmin, isAdminUid: (u) => ADMINS.has(u),
   getPhoneView: () => phoneView, showView, openPhone, closePhone,
+  ACCT_KEYS, needGate, markGateShown: () => { gateShown = true; }, gateDone: () => gateResolve(),
 };
-for (const f of ["./guestbook.js", "./photo.js"]) {
-  import(f + "?t=" + Date.now()).then((m) => m.init(EXT_CTX)).catch((e) => console.log("확장 기능 오류", f, e));
+for (const f of ["./account.js", "./guestbook.js", "./photo.js", "./admin.js"]) {
+  import(f + "?t=" + Date.now()).then((m) => m.init(EXT_CTX)).catch((e) => {
+    console.log("확장 기능 오류", f, e);
+    if (f === "./account.js" && !gateShown) gateResolve();      /* 계정 파일이 안 열려도 게스트로는 들어갈 수 있게 */
+  });
 }
