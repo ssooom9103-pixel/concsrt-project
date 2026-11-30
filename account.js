@@ -201,8 +201,8 @@ export function init(ctx) {
   }
 
   /* ---------------- 내 정보 맨 아래 ---------------- */
-  const foot = el("div", "flex:none;padding:8px 12px 10px;border-top:1px solid #dde;background:#f7f8fb;");
-  PH.me.appendChild(foot);
+  const foot = el("div", "margin:8px 0 4px;padding:10px 12px;background:#fff;border-radius:14px;box-shadow:0 1px 3px rgba(0,0,0,.1);");
+  (PH.me._body || PH.me).appendChild(foot);
   function renderFoot() {
     foot.textContent = "";
     if (isMember()) {
