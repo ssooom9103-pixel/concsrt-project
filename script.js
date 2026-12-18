@@ -262,7 +262,7 @@ function applyVideo() {
   if (!ytReady || videoStart == null) return;
   if (loadedId !== nowKey()) {
     loadedId = nowKey();
-    try { yt.loadVideoById({ videoId: curVideoId, startSeconds: Math.max(0, segA() + (serverNow() - videoStart) / 1000) }); } catch (e) {}
+    try { yt.loadVideoById({ videoId: curVideoId, startSeconds: Math.max(0, segA() + (serverNow() - videoStart) / 1000 + 0.6) }); } catch (e) {}
     setTimeout(() => { if (inGame) syncVideo(); }, 1500);
   } else syncVideo();
 }
@@ -348,17 +348,22 @@ ready.then(() => {
     if (!inGame) return;
     if (!hostSync) { setTimeout(tryClaim, 300 + Math.random() * 1200); return; }
     if (!isHost) {                                              /* 기준자와 1.5초 넘게 차이 나면 맞춰요 */
-      try { const p = expectedPos(); if (p != null && yt.getPlayerState() === 1 && Math.abs(yt.getCurrentTime() - p) > 1.5) syncVideo(); } catch (e) {}
+      try { const p = expectedPos(); if (p != null && yt.getPlayerState() === 1 && Math.abs(yt.getCurrentTime() - p) > 1.2) syncVideo(); } catch (e) {}
     }
   }, () => {});
 }).catch(() => {});
+const SEEK_LEAD = 0.4;
 function syncVideo() {
   if (videoOff || !ytReady || videoStart == null) return;
   if (loadedId !== nowKey()) { applyVideo(); return; }
   if (adNow()) return;                  /* 화면에 틀어진 영상이 지금 곡과 다르면 지금 곡을 새로 불러와요 */
   const p = expectedPos();
-  if (p == null) return;
-  try { yt.seekTo(p, true); yt.playVideo(); } catch (e) {}
+  if (p == null) { try { yt.playVideo(); } catch (e) {} return; }              /* 곡 길이를 아직 모르면 일단 재생해서 길이부터 알아내요 */
+  try {
+    const st = yt.getPlayerState();
+    if (st === -1 || st === 5) yt.loadVideoById({ videoId: curVideoId, startSeconds: p + SEEK_LEAD });   /* 아직 시작 전이면 "지금 위치"에서 바로 시작하게 새로 불러와요 */
+    else { yt.seekTo(p + SEEK_LEAD, true); yt.playVideo(); }
+  } catch (e) {}      /* 이동하는 데 걸리는 시간만큼 조금 앞으로 가요 */
 }
 setInterval(() => {                                             /* 5초마다: 기준자는 자기 위치를 알리고, 기준자가 없으면 내가 기준자가 돼요 */
   if (!inGame || !ytReady || videoStart == null) return;
@@ -370,9 +375,9 @@ setInterval(() => {
   try {
     const st = yt.getPlayerState(), p = expectedPos();
     if (p == null) return;
-    if (st === 1) { if (Math.abs(yt.getCurrentTime() - p) > 2.5) syncVideo(); }
+    if (st === 1) { if (Math.abs(yt.getCurrentTime() - p) > 1.2) syncVideo(); }                 /* 1.2초 넘게 차이 나면 맞춰요 (2초마다 확인) */
   } catch (e) {}
-}, 5000);
+}, 2000);
 setInterval(() => {
   if (!inGame || !ytReady || videoStart == null || ctl) return;
   try { const st = yt.getPlayerState(); if ([-1, 0, 2, 5].includes(st)) syncVideo(); } catch (e) {}
