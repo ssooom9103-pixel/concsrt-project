@@ -2,11 +2,13 @@
    연출표는 stage_cues.js 에 있어요. 이 파일은 연출표를 읽어서 실행하는 엔진이에요.
    운영자 계정으로 들어오면 왼쪽 위에 "🎛 연출" 버튼이 생겨요 (바로 눌러 보기 + 시간 기록). */
 
-const BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.14, speed: 0.5, swing: 0.18, tilt: 0.55, strobe: 0, fan: false, count: 10 };
+const BASE = { dim: 0, on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.14, speed: 0.5, swing: 0.18, tilt: 0.55, strobe: 0, fan: false, count: 10 };
 /* 조명 이름표 (stage_cues.js 에서 이름으로 불러요) */
 export const PRESETS = {
   warm:    {},
   off:     { on: false },
+  dim:     { dim: 0.55, opacity: 0.08, speed: 0.2 },                       // 조명이 반쯤 꺼져서 무대가 어두워져요
+  blackout:{ on: false, dim: 1 },                                          // 무대 조명 전체 꺼짐 (무대가 깜깜해져요)
   calm:    { color: 0xb7d8ff, opacity: 0.1, speed: 0.25, swing: 0.1 },
   pink:    { color: 0xffb7d1, opacity: 0.18 },
   blue:    { color: 0x9ad0ff, opacity: 0.18 },
