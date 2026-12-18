@@ -24,12 +24,13 @@ export const BG = {
   dim:      { dim: 0.45, bgAmt: 0 },
   dark:     { dim: 0.75, bgAmt: 0 },
   blackout: { dim: 1, bgAmt: 0 },
-  pink:     { dim: 0.1, bgColor: 0xff9cc0, bgAmt: 0.7 },
-  red:      { dim: 0.15, bgColor: 0xff5a5a, bgAmt: 0.7 },
-  gold:     { dim: 0.1, bgColor: 0xffc95a, bgAmt: 0.65 },
-  green:    { dim: 0.15, bgColor: 0x7ce6a6, bgAmt: 0.65 },
-  blue:     { dim: 0.2, bgColor: 0x6fb4ff, bgAmt: 0.75 },
-  purple:   { dim: 0.25, bgColor: 0xb18cff, bgAmt: 0.75 },
+  orange:   { dim: 0.2, bgColor: 0xff7a1f, bgAmt: 0.92 },
+  red:      { dim: 0.25, bgColor: 0xff2e2e, bgAmt: 0.92 },
+  pink:     { dim: 0.12, bgColor: 0xff6fa5, bgAmt: 0.88 },
+  gold:     { dim: 0.1, bgColor: 0xffbf2e, bgAmt: 0.88 },
+  green:    { dim: 0.2, bgColor: 0x2fdc86, bgAmt: 0.88 },
+  blue:     { dim: 0.25, bgColor: 0x2b6dff, bgAmt: 0.92 },
+  purple:   { dim: 0.3, bgColor: 0x8a4fff, bgAmt: 0.92 },
 };
 const COLORS = [0xffb3c8, 0xfff0d2, 0xffd9a0, 0xffc2d6, 0xbfe8ff, 0xc9f2d0];
 
@@ -226,20 +227,20 @@ async function run(ctx) {
     const spawn = (x, size) => {
       const i = cursor; cursor = (cursor + 1) % MAXP;
       pos[i * 3] = x; pos[i * 3 + 1] = TOP + 0.15; pos[i * 3 + 2] = Z_FRONT - 2.2 + (Math.random() - 0.5) * 1.6;
-      vel[i * 3] = (Math.random() - 0.5) * 1.2; vel[i * 3 + 1] = (6 + Math.random() * 6) * size; vel[i * 3 + 2] = (Math.random() - 0.3) * 0.8;
-      life[i] = 0.9 + Math.random() * 0.7; age[i] = 0; s0[i] = (1.5 + Math.random() * 1.0) * (0.8 + 0.2 * size); ph[i] = Math.random() * 6.28;
+      vel[i * 3] = (Math.random() - 0.5) * 3.2; vel[i * 3 + 1] = (8 + Math.random() * 9) * size; vel[i * 3 + 2] = (Math.random() - 0.35) * 1.6;
+      life[i] = 0.55 + Math.random() * 0.75; age[i] = 0; s0[i] = (0.5 + Math.random() * 0.5) * (0.8 + 0.2 * size); ph[i] = Math.random() * 6.28;
     };
     const cmd = (v) => {
       const o = v && typeof v === "object" && !Array.isArray(v) ? v : { zones: v };
       const dur = Number(o.dur) > 0 ? Number(o.dur) : 2.5, size = Number(o.size) > 0 ? Number(o.size) : 1, now = performance.now() / 1000;
-      for (const z of zoneList(o.zones)) jets.push({ x: zoneCx(z), w: ZW * 0.8, until: now + dur, size, acc: 0 });
+      for (const z of zoneList(o.zones)) jets.push({ x: zoneCx(z), w: 1.2, until: now + dur, size, acc: 0 });
     };
     const update = (t, dt) => {
       const q = qual(), now = performance.now() / 1000;
       uni.uScale.value = ((renderer && renderer.domElement && renderer.domElement.height) || 800) / 2;
       for (let k = jets.length - 1; k >= 0; k--) {
         const J = jets[k]; if (J.until <= now || !q) { jets.splice(k, 1); continue; }
-        J.acc += 110 * q * J.size * dt;
+        J.acc += 150 * q * J.size * dt;
         while (J.acc >= 1) { J.acc -= 1; spawn(J.x + (Math.random() - 0.5) * J.w, J.size); }
       }
       let any = false;
@@ -248,16 +249,14 @@ async function run(ctx) {
         age[i] += dt; const u = age[i] / life[i];
         if (u >= 1) { life[i] = 0; al[i] = 0; pos[i * 3 + 1] = -999; any = true; continue; }
         any = true;
-        vel[i * 3] += Math.sin(t * 5 + ph[i]) * dt * 1.5;
         pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
-        vel[i * 3 + 1] *= 1 - dt * 0.5;
+        vel[i * 3 + 1] -= 16 * dt; vel[i * 3] *= 1 - dt * 0.3;          // 스파크처럼 솟았다가 포물선으로 떨어져요
         let r = 1, g, b;
-        if (u < 0.25) { const w = u / 0.25; g = 0.95 - 0.2 * w; b = 0.65 - 0.45 * w; }
-        else if (u < 0.65) { const w = (u - 0.25) / 0.4; g = 0.75 - 0.3 * w; b = 0.2 - 0.12 * w; }
-        else { const w = (u - 0.65) / 0.35; g = 0.45 - 0.33 * w; b = 0.08 - 0.03 * w; r = 1 - 0.15 * w; }
+        if (u < 0.3) { const w = u / 0.3; g = 0.97 - 0.15 * w; b = 0.75 - 0.5 * w; }
+        else { const w = (u - 0.3) / 0.7; g = 0.82 - 0.45 * w; b = 0.25 - 0.18 * w; }
         col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
-        al[i] = (u < 0.08 ? u / 0.08 : Math.pow(1 - u, 0.9)) * 0.92;
-        sz[i] = s0[i] * (0.65 + 0.9 * Math.sin(Math.min(1, u * 1.1) * 1.6));
+        al[i] = (u < 0.05 ? u / 0.05 : Math.pow(1 - u, 0.6)) * 0.98;
+        sz[i] = s0[i] * (1 - 0.55 * u);
       }
       if (any || alive) { geo.attributes.position.needsUpdate = geo.attributes.fcol.needsUpdate = geo.attributes.alpha.needsUpdate = geo.attributes.size.needsUpdate = true; }
       alive = any ? 1 : 0;
@@ -328,24 +327,44 @@ async function run(ctx) {
   const buildPanel = () => {
     btn = mk("button", "position:fixed;left:10px;top:76px;z-index:60;border:0;border-radius:16px;padding:8px 12px;background:rgba(40,30,60,.85);color:#fff;font:700 13px sans-serif;", "🎛 연출");
     btn.type = "button";
-    panel = mk("div", "position:fixed;left:10px;top:116px;z-index:61;width:min(300px,86vw);max-height:70vh;overflow:auto;background:rgba(28,22,44,.94);color:#fff;border-radius:14px;padding:10px;font:600 12px sans-serif;display:none;");
+    panel = mk("div", "position:fixed;left:10px;top:116px;z-index:61;width:min(330px,92vw);max-height:72vh;display:none;flex-direction:column;background:rgba(28,22,44,.96);color:#fff;border-radius:14px;font:600 12px sans-serif;overflow:hidden;");
     document.body.appendChild(btn); document.body.appendChild(panel);
-    btn.addEventListener("click", () => { panel.style.display = panel.style.display === "none" ? "block" : "none"; });
-    const timeEl = mk("div", "font:700 16px sans-serif;margin-bottom:6px;", "영상 시간 —");
-    panel.appendChild(timeEl);
+    btn.addEventListener("click", () => { panel.style.display = panel.style.display === "none" ? "flex" : "none"; });
+
+    /* ── 위쪽 고정 줄: 영상 시간 + 기록 켜기 ── */
+    const top = mk("div", "flex:none;display:flex;align-items:center;gap:8px;padding:8px 10px;border-bottom:1px solid rgba(255,255,255,.12);");
+    const timeEl = mk("div", "font:800 15px sans-serif;flex:1;", "영상 시간 —");
     setInterval(() => { const t = ctx.getVideoTime && ctx.getVideoTime(); timeEl.textContent = "영상 시간 " + (t == null ? "—" : fmtT(t)); }, 300);
     let rec = false; const log = [];
-    const recBtn = mk("button", "border:0;border-radius:10px;padding:6px 10px;background:#444;color:#fff;font:700 12px sans-serif;margin-bottom:6px;", "● 기록 꺼짐");
+    const recBtn = mk("button", "border:0;border-radius:12px;padding:6px 10px;background:#444;color:#fff;font:700 12px sans-serif;", "● 기록 꺼짐");
     recBtn.type = "button";
-    recBtn.addEventListener("click", () => { rec = !rec; recBtn.textContent = rec ? "● 기록 중 (누른 시간이 적혀요)" : "● 기록 꺼짐"; recBtn.style.background = rec ? "#c0392b" : "#444"; });
-    panel.appendChild(recBtn);
-    const out = mk("textarea", "width:100%;height:90px;box-sizing:border-box;border-radius:8px;border:0;background:#111;color:#cfe;font:11px monospace;display:none;");
-    out.readOnly = true;
-    const cp = mk("button", "border:0;border-radius:10px;padding:6px 10px;background:#4d96ff;color:#fff;font:700 12px sans-serif;margin:4px 6px 6px 0;display:none;", "복사");
-    const clr = mk("button", "border:0;border-radius:10px;padding:6px 10px;background:#555;color:#fff;font:700 12px sans-serif;margin:4px 0 6px;display:none;", "지우기");
+    recBtn.addEventListener("click", () => { rec = !rec; recBtn.textContent = rec ? "● 기록 중" : "● 기록 꺼짐"; recBtn.style.background = rec ? "#c0392b" : "#444"; });
+    top.appendChild(timeEl); top.appendChild(recBtn); panel.appendChild(top);
+
+    /* ── 탭 ── */
+    const tabs = mk("div", "flex:none;display:flex;gap:4px;padding:6px 8px 0;");
+    const body = mk("div", "flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 10px 10px;min-height:0;");
+    const pages = [];
+    const TAB_ON = "background:#4d96ff;color:#fff;", TAB_OFF = "background:#3b3355;color:#cbc4e0;";
+    const addPage = (label) => {
+      const p = mk("div", "display:none;"), tb = mk("button", "flex:1;border:0;border-radius:10px 10px 0 0;padding:7px 2px;font:700 12px sans-serif;" + TAB_OFF, label); tb.type = "button";
+      tb.addEventListener("click", () => pages.forEach((q) => { const on = q.p === p; q.p.style.display = on ? "block" : "none"; q.tb.style.cssText = "flex:1;border:0;border-radius:10px 10px 0 0;padding:7px 2px;font:700 12px sans-serif;" + (on ? TAB_ON : TAB_OFF); }));
+      tabs.appendChild(tb); body.appendChild(p); pages.push({ p, tb }); return p;
+    };
+    panel.appendChild(tabs); panel.appendChild(body);
+    const pLight = addPage("💡 조명"), pConf = addPage("🎊 콘페티"), pFire = addPage("🔥 불꽃"), pEtc = addPage("⚙ 기타");
+
+    /* ── 기록 창 (아래 고정) ── */
+    const foot = mk("div", "flex:none;padding:6px 10px 8px;border-top:1px solid rgba(255,255,255,.12);display:none;");
+    const out = mk("textarea", "width:100%;height:70px;box-sizing:border-box;border-radius:8px;border:0;background:#111;color:#cfe;font:11px monospace;"); out.readOnly = true;
+    const fr = mk("div", "display:flex;gap:6px;margin-top:5px;align-items:center;");
+    const cp = mk("button", "border:0;border-radius:10px;padding:6px 12px;background:#4d96ff;color:#fff;font:700 12px sans-serif;", "복사");
+    const clr = mk("button", "border:0;border-radius:10px;padding:6px 12px;background:#555;color:#fff;font:700 12px sans-serif;", "지우기");
     cp.type = clr.type = "button";
-    cp.addEventListener("click", () => { out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { document.execCommand("copy"); } ctx.toast("복사했어요"); });
-    clr.addEventListener("click", () => { log.length = 0; out.value = ""; });
+    cp.addEventListener("click", () => { out.select(); try { navigator.clipboard.writeText(out.value); } catch (e) { document.execCommand("copy"); } ctx.toast("복사했어요 (stage_cues.js 에 붙여 넣으세요)"); });
+    clr.addEventListener("click", () => { log.length = 0; out.value = ""; foot.style.display = "none"; });
+    fr.appendChild(cp); fr.appendChild(clr); foot.appendChild(out); foot.appendChild(fr); panel.appendChild(foot);
+
     const note = (cue) => {
       applyCue(cue, true);
       if (!rec) return;
@@ -355,47 +374,70 @@ async function run(ctx) {
         : typeof v === "number" && v > 255 ? "0x" + v.toString(16).padStart(6, "0") : String(v);
       const parts = Object.entries(cue).map(([k, v]) => `${k}: ${fmt(v)}`);
       log.push(`  { at: "${fmtT(t)}", ${parts.join(", ")} },`);
-      out.value = log.join("\n"); out.style.display = cp.style.display = clr.style.display = "inline-block"; out.style.display = "block"; out.scrollTop = 1e6;
+      out.value = log.join("\n"); foot.style.display = "block"; out.scrollTop = 1e6;
     };
-    const row = (title, items) => {
-      panel.appendChild(mk("div", "margin:6px 0 3px;opacity:.7;", title));
+
+    /* ── 공통 부품 (모든 탭이 같은 모양) ── */
+    const BTN = "border:0;border-radius:10px;padding:7px 10px;background:#3b3355;color:#fff;font:600 12px sans-serif;";
+    const sec = (page, title) => page.appendChild(mk("div", "margin:12px 0 5px;padding-left:7px;border-left:3px solid #4d96ff;font:800 12px sans-serif;color:#dfe6ff;", title));
+    const hint = (page, text) => page.appendChild(mk("div", "margin:-1px 0 5px;font:500 11px sans-serif;color:#aaa3c4;line-height:1.4;", text));
+    const row = (page, items) => {
       const w = mk("div", "display:flex;flex-wrap:wrap;gap:5px;");
       for (const [label, cue] of items) {
-        const b = mk("button", "border:0;border-radius:10px;padding:6px 9px;background:#3b3355;color:#fff;font:600 12px sans-serif;", label); b.type = "button";
+        const b = mk("button", BTN, label); b.type = "button";
         b.addEventListener("click", () => note(typeof cue === "function" ? cue() : cue)); w.appendChild(b);
       }
-      panel.appendChild(w);
+      page.appendChild(w);
     };
-    /* 하늘 시간 바꿔 보기 (나한테만 적용돼요, 확인용) */
-    panel.appendChild(mk("div", "margin:6px 0 3px;opacity:.7;", "하늘 시간 바꿔 보기 (나한테만 보여요)"));
-    const sw = mk("div", "display:flex;flex-wrap:wrap;gap:5px;");
-    for (const [label, h] of [["실제 시간", null], ["새벽 5시", 5.2], ["낮 12시", 12], ["저녁 6시", 18.3], ["밤 10시", 22], ["한밤 1시", 1]]) {
-      const b = mk("button", "border:0;border-radius:10px;padding:6px 9px;background:#2f4a5a;color:#fff;font:600 12px sans-serif;", label); b.type = "button";
-      b.addEventListener("click", () => { if (ST.sky) ST.sky.setHour(h); }); sw.appendChild(b);
-    }
-    panel.appendChild(sw);
-    row("📍 천장 핀조명", Object.keys(PRESETS).map((k) => [k, { ceil: k }]));
-    row("🌈 배경조명 (무대 전체 밝기·색감)", Object.keys(BG).map((k) => [k, { bg: k }]));
-    row("🌸 벚꽃잎", [["터뜨리기", { petals: "burst" }], ["크게", { petals: 2 }], ["비 시작", { petals: "rain" }], ["멈춤", { petals: "stop" }]]);
-    /* 불꽃놀이: 색과 위치를 (여러 개도 가능) 먼저 고르고 발 수를 눌러요. 아무것도 안 고르면 랜덤이에요 */
-    const FWC = [["분홍", 0xff7fa8, "#ff7fa8"], ["금색", 0xffc233, "#ffc233"], ["하늘", 0x4db2ff, "#4db2ff"], ["보라", 0xb07bff, "#b07bff"],
-      ["초록", 0x4fdc95, "#4fdc95"], ["빨강", 0xff4d4d, "#ff4d4d"], ["흰색", 0xffffff, "#ffffff"]];
-    const FWP = [["왼쪽", "left"], ["위", "top"], ["오른쪽", "right"]];
-    const selC = new Set(), selP = new Set();
-    const chipRow = (title, items, sel, styleOf) => {
-      panel.appendChild(mk("div", "margin:6px 0 3px;opacity:.7;", title));
-      const w = mk("div", "display:flex;flex-wrap:wrap;gap:5px;");
+    const chipStyle = (bg, on, dark) => `border:2px solid ${on ? "#fff" : "transparent"};border-radius:10px;padding:6px 10px;background:${on ? (dark ? bg : "#4d96ff") : bg};color:${dark ? "#222" : "#fff"};font:700 12px sans-serif;${on ? "box-shadow:0 0 0 2px #4d96ff;" : ""}`;
+    const chips = (page, items, sel, dark) => {                          // 여러 개 고를 수 있는 선택 버튼 (안 고르면 "전체/랜덤")
+      const w = mk("div", "display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;");
       for (const [label, val, bg] of items) {
-        const b = mk("button", styleOf(bg, false), label); b.type = "button";
-        b.addEventListener("click", () => { if (sel.has(val)) sel.delete(val); else sel.add(val); b.style.cssText = styleOf(bg, sel.has(val)); });
+        const b = mk("button", chipStyle(bg || "#3b3355", false, dark), label); b.type = "button";
+        b.addEventListener("click", () => { if (sel.has(val)) sel.delete(val); else sel.add(val); b.style.cssText = chipStyle(bg || "#3b3355", sel.has(val), dark); });
         w.appendChild(b);
       }
-      const clr = mk("button", "border:0;border-radius:10px;padding:5px 8px;background:#555;color:#fff;font:700 11px sans-serif;", "랜덤(해제)"); clr.type = "button";
-      clr.addEventListener("click", () => { sel.clear(); Array.from(w.children).forEach((x, i) => { if (items[i]) x.style.cssText = styleOf(items[i][2], false); }); });
-      w.appendChild(clr); panel.appendChild(w);
+      const rs = mk("button", "border:0;border-radius:10px;padding:6px 9px;background:#555;color:#fff;font:700 11px sans-serif;", "선택 해제"); rs.type = "button";
+      rs.addEventListener("click", () => { sel.clear(); Array.from(w.children).forEach((x, i) => { if (items[i]) x.style.cssText = chipStyle(items[i][2] || "#3b3355", false, dark); }); });
+      w.appendChild(rs); page.appendChild(w);
     };
-    chipRow("불꽃 색 (여러 개 선택 가능)", FWC, selC, (bg, on) => `border:2px solid ${on ? "#fff" : "transparent"};border-radius:10px;padding:5px 8px;background:${bg};color:#222;font:700 11px sans-serif;${on ? "box-shadow:0 0 0 2px #4d96ff;" : ""}`);
-    chipRow("불꽃 위치 (여러 개 선택 가능)", FWP.map(([l, v]) => [l, v, "#3b3355"]), selP, (bg, on) => `border:2px solid ${on ? "#fff" : "transparent"};border-radius:10px;padding:5px 10px;background:${on ? "#4d96ff" : bg};color:#fff;font:700 11px sans-serif;`);
+    const ZONES = [["1 (왼쪽 끝)", 1], ["2", 2], ["3", 3], ["4 (오른쪽 끝)", 4]];
+
+    /* ── 💡 조명 ── */
+    sec(pLight, "📍 천장 핀조명 (천장에서 내려오는 빛줄기)");
+    row(pLight, Object.keys(PRESETS).map((k) => [k, { ceil: k }]));
+    sec(pLight, "🔦 바닥 핀조명 (바닥에서 위·객석쪽으로)");
+    hint(pLight, "방향을 먼저 고르고(안 고르면 위+객석 번갈아) 색을 눌러요");
+    const selA = new Set();
+    chips(pLight, [["위쪽", "up"], ["객석쪽", "crowd"]], selA);
+    const floorCue = (k) => () => {
+      if (k === "off") return { floor: "off" };
+      const aim = selA.size === 1 ? [...selA][0] : selA.size === 2 ? "both" : null;
+      return { floor: aim ? { preset: k, aim } : k };
+    };
+    row(pLight, Object.keys(PRESETS).filter((k) => k !== "fan").map((k) => [k, floorCue(k)]));
+    sec(pLight, "🌈 배경조명 (무대와 주변 전체 색감·밝기)");
+    row(pLight, Object.keys(BG).map((k) => [k, { bg: k }]));
+
+    /* ── 🎊 콘페티 ── */
+    sec(pConf, "무대 구역 (1=왼쪽 끝 … 4=오른쪽 끝)");
+    hint(pConf, "구역을 고르면 그곳에서만 나와요. 안 고르면 전체예요");
+    const selZc = new Set(); chips(pConf, ZONES, selZc);
+    const zvc = () => selZc.size === 1 ? [...selZc][0] : selZc.size ? [...selZc].sort() : null;
+    const confCue = (size) => () => { const z = zvc(); return z === null ? { confetti: size === 1 ? "burst" : size } : { confetti: size === 1 ? { zones: z } : { zones: z, size } }; };
+    sec(pConf, "🎊 콘페티 (객석쪽으로 발사)");
+    row(pConf, [["터뜨리기", confCue(1)], ["크게", confCue(2)], ["비 시작", { confetti: "rain" }], ["비 멈춤", { confetti: "stop" }]]);
+    sec(pConf, "🌸 벚꽃잎");
+    row(pConf, [["터뜨리기", { petals: "burst" }], ["크게", { petals: 2 }], ["비 시작", { petals: "rain" }], ["비 멈춤", { petals: "stop" }]]);
+
+    /* ── 🔥 불꽃 ── */
+    sec(pFire, "🎆 불꽃놀이 (하늘에서 터져요)");
+    hint(pFire, "색과 위치를 먼저 고르고(여러 개 가능, 안 고르면 랜덤) 발 수를 눌러요");
+    const FWC = [["분홍", 0xff7fa8, "#ff7fa8"], ["금색", 0xffc233, "#ffc233"], ["하늘", 0x4db2ff, "#4db2ff"], ["보라", 0xb07bff, "#b07bff"],
+      ["초록", 0x4fdc95, "#4fdc95"], ["빨강", 0xff4d4d, "#ff4d4d"], ["흰색", 0xffffff, "#ffffff"]];
+    const selC = new Set(), selP = new Set();
+    chips(pFire, FWC, selC, true);
+    chips(pFire, [["왼쪽", "left"], ["위", "top"], ["오른쪽", "right"]], selP);
     const fwCue = (n) => () => {
       const o = {};
       if (n !== "finale") o.n = n; else { o.n = 10; o.finale = true; }
@@ -403,25 +445,25 @@ async function run(ctx) {
       if (selP.size) o.where = selP.size === 1 ? [...selP][0] : [...selP];
       return { fireworks: Object.keys(o).length === 1 && o.n === n && typeof n === "number" ? n : o };
     };
-    row("불꽃 발 수", [["1발", fwCue(1)], ["3발", fwCue(3)], ["5발", fwCue(5)], ["마무리", fwCue("finale")]]);
-    /* 바닥 핀조명: 방향(위쪽/객석쪽)을 먼저 고르고(둘 다 고르면 번갈아) 색 이름을 눌러요 */
-    const selA = new Set(), selZ = new Set();
-    chipRow("🔦 바닥 핀조명 방향 (안 고르면 위+객석 번갈아)", [["위쪽", "up", "#3b3355"], ["객석쪽", "crowd", "#3b3355"]], selA, (bg, on) => `border:2px solid ${on ? "#fff" : "transparent"};border-radius:10px;padding:5px 10px;background:${on ? "#4d96ff" : bg};color:#fff;font:700 11px sans-serif;`);
-    const floorCue = (k) => () => {
-      if (k === "off") return { floor: "off" };
-      const aim = selA.size === 1 ? [...selA][0] : selA.size === 2 ? "both" : null;
-      return { floor: aim ? { preset: k, aim } : k };
-    };
-    row("🔦 바닥 핀조명", Object.keys(PRESETS).filter((k) => k !== "fan").map((k) => [k, floorCue(k)]));
-    /* 콘페티(객석쪽으로 발사)와 바닥 불은 무대 바닥 4구역 중 어디서 나올지 고를 수 있어요 */
-    chipRow("무대 구역 선택 (1=왼쪽 끝 … 4=오른쪽 끝, 안 고르면 전체)", [["1", 1, "#3b3355"], ["2", 2, "#3b3355"], ["3", 3, "#3b3355"], ["4", 4, "#3b3355"]], selZ, (bg, on) => `border:2px solid ${on ? "#fff" : "transparent"};border-radius:10px;padding:5px 14px;background:${on ? "#4d96ff" : bg};color:#fff;font:700 12px sans-serif;`);
-    const zv = () => selZ.size === 1 ? [...selZ][0] : selZ.size ? [...selZ].sort() : null;
-    const confCue = (size) => () => { const z = zv(); return z === null ? { confetti: size === 1 ? "burst" : size } : { confetti: size === 1 ? { zones: z } : { zones: z, size } }; };
-    row("🎊 콘페티 (객석쪽으로 발사)", [["터뜨리기", confCue(1)], ["크게", confCue(2)], ["비 시작", { confetti: "rain" }], ["비 멈춤", { confetti: "stop" }]]);
-    const fireCue = (dur, size) => () => { const z = zv(), o = { dur }; if (z !== null) o.zones = z; if (size && size !== 1) o.size = size; return { fire: o }; };
-    row("🔥 바닥 불 (구역에서 올라와요)", [["짧게 1.5초", fireCue(1.5)], ["보통 3초", fireCue(3)], ["길게 6초", fireCue(6)], ["크게 3초", fireCue(3, 1.6)], ["끄기", { fire: "stop" }]]);
-    panel.appendChild(out); panel.appendChild(cp); panel.appendChild(clr);
-    panel.appendChild(mk("div", "opacity:.6;line-height:1.5;margin-top:4px;", "기록을 켜고 영상을 보면서 버튼을 누르면 시간이 같이 적혀요. 복사해서 stage_cues.js 에 붙여 넣으세요."));
+    row(pFire, [["1발", fwCue(1)], ["3발", fwCue(3)], ["5발", fwCue(5)], ["마무리", fwCue("finale")]]);
+    sec(pFire, "🔥 바닥 불꽃 (무대 바닥에서 튀어 올라요)");
+    hint(pFire, "구역을 고르고 길이를 눌러요. 안 고르면 전체예요");
+    const selZf = new Set(); chips(pFire, ZONES, selZf);
+    const zvf = () => selZf.size === 1 ? [...selZf][0] : selZf.size ? [...selZf].sort() : null;
+    const fireCue = (dur, size) => () => { const z = zvf(), o = { dur }; if (z !== null) o.zones = z; if (size && size !== 1) o.size = size; return { fire: o }; };
+    row(pFire, [["짧게 1.5초", fireCue(1.5)], ["보통 3초", fireCue(3)], ["길게 6초", fireCue(6)], ["크게 3초", fireCue(3, 1.6)], ["끄기", { fire: "stop" }]]);
+
+    /* ── ⚙ 기타 ── */
+    sec(pEtc, "하늘 시간 바꿔 보기 (나한테만 보여요)");
+    const swr = mk("div", "display:flex;flex-wrap:wrap;gap:5px;");
+    for (const [label, h] of [["실제 시간", null], ["새벽 5시", 5.2], ["낮 12시", 12], ["저녁 6시", 18.3], ["밤 10시", 22], ["한밤 1시", 1]]) {
+      const b = mk("button", BTN, label); b.type = "button";
+      b.addEventListener("click", () => { if (ST.sky) ST.sky.setHour(h); }); swr.appendChild(b);
+    }
+    pEtc.appendChild(swr);
+    sec(pEtc, "사용 방법");
+    pEtc.appendChild(mk("div", "font:500 11.5px sans-serif;color:#cfc9e4;line-height:1.6;", "① 위의 ‘● 기록 꺼짐’을 눌러 기록을 켜요  ② 영상을 보면서 원하는 순간에 버튼을 눌러요  ③ 아래 기록 창에 시간과 함께 적혀요  ④ ‘복사’를 눌러 stage_cues.js 의 영상 연출표에 붙여 넣어요"));
+    pages[0].tb.click();
   };
   setInterval(() => {
     const show = ctx.getInGame && ctx.getInGame() && ctx.getIsAdmin && ctx.getIsAdmin();
