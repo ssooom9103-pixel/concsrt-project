@@ -23,6 +23,10 @@ export async function init(ctx) {
   const body = el("div", "flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:8px 12px;min-height:0;");
   view.appendChild(head); view.appendChild(body);
 
+  const toSec = (v) => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const p = String(v).trim().split(":").map(Number); return p.some((x) => !isFinite(x)) ? 0 : p.reduce((a, x) => a * 60 + x, 0); };
+  SONGS.forEach((s) => { (s.tracks || []).forEach((t) => { t.id = s.id; t._a = toSec(t.start); t._b = toSec(t.end); }); s._a = 0; s._b = 0; });
+  const openSet = new Set();
+  const sameSong = (it, s) => it.s === s.id && (it.a || 0) === s._a;
   const me = () => ctx.getMyId();
   const pending = () => ctx.getPendingQueue();
   const mine = () => pending().filter((it) => it.u === me());
@@ -33,7 +37,7 @@ export async function init(ctx) {
   function reserveCheck(song) {
     const q = pending();
     if (mine().length >= RULES.maxPerPerson) return `한 사람이 동시에 ${RULES.maxPerPerson}곡까지 예약할 수 있어요`;
-    if (q.some((it) => it.s === song.id)) return "이미 대기열에 있는 곡이에요";
+    if (q.some((it) => sameSong(it, song))) return "이미 대기열에 있는 곡이에요";
     const small = ctx.getOnlineCount() <= RULES.freeIfOnlineAtMost;
     if (!small) {
       const last = q.length ? q[q.length - 1].u : ((ctx.getNow() && ctx.getNow().bu) || "");
@@ -49,7 +53,7 @@ export async function init(ctx) {
     busy = true;
     try {
       const r = push(queueRef);
-      await set(r, { u: me(), n: (ctx.getMyName() || "관객").slice(0, 20), s: song.id, ti: String(song.title || "").slice(0, 60), t: ctx.serverNow() });
+      await set(r, { u: me(), n: (ctx.getMyName() || "관객").slice(0, 20), s: song.id, a: song._a, b: song._b, ti: String(song.title || "").slice(0, 60), t: ctx.serverNow() });
       toast(`🎵 "${song.title}" 예약했어요`);
     } catch (e) { toast("예약하지 못했어요 (Firebase 규칙 확인 필요)"); console.log(e); }
     busy = false;
@@ -85,15 +89,27 @@ export async function init(ctx) {
 
     body.appendChild(el("div", "font:700 12px sans-serif;color:#556;margin:14px 2px 2px;", "곡 목록"));
     if (!SONGS.length) body.appendChild(el("div", "font:600 12.5px sans-serif;color:#99a;text-align:center;padding:10px;", "아직 곡이 없어요"));
-    SONGS.forEach((s) => {
-      const row = card("display:flex;align-items:center;gap:8px;");
+    const songRow = (s, label, sub, indent) => {
+      const row = card("display:flex;align-items:center;gap:8px;" + (indent ? "margin-left:14px;background:#f6f8ff;" : ""));
       const mid = el("div", "flex:1;min-width:0;");
-      mid.appendChild(el("div", "font:700 13.5px sans-serif;color:#222;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", s.title));
-      if (s.artist) mid.appendChild(el("div", "font:600 11px sans-serif;color:#889;", s.artist));
+      mid.appendChild(el("div", "font:700 13.5px sans-serif;color:#222;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", label));
+      if (sub) mid.appendChild(el("div", "font:600 11px sans-serif;color:#889;", sub));
       row.appendChild(mid);
-      const queued = q.some((it) => it.s === s.id);
+      const queued = q.some((it) => sameSong(it, s));
       row.appendChild(btn(queued ? "대기 중" : "예약", queued ? "background:#e6e9f0;color:#889;" : "background:#4d96ff;color:#fff;", () => { if (!queued) reserve(s); }));
       body.appendChild(row);
+    };
+    SONGS.forEach((s, si) => {
+      if (!(s.tracks && s.tracks.length)) { songRow(s, s.title, s.artist, false); return; }
+      const open = openSet.has(si);
+      const row = card("display:flex;align-items:center;gap:8px;cursor:pointer;");
+      const mid = el("div", "flex:1;min-width:0;");
+      mid.appendChild(el("div", "font:700 13.5px sans-serif;color:#222;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;", s.title));
+      mid.appendChild(el("div", "font:600 11px sans-serif;color:#889;", `${s.artist ? s.artist + " · " : ""}곡 ${s.tracks.length}개`));
+      row.appendChild(mid); row.appendChild(el("div", "font:700 16px sans-serif;color:#889;", open ? "▲" : "▼"));
+      row.addEventListener("click", () => { if (open) openSet.delete(si); else openSet.add(si); render(); });
+      body.appendChild(row);
+      if (open) s.tracks.forEach((t) => songRow(t, t.title, "", true));
     });
     body.appendChild(el("div", "font:11px sans-serif;color:#99a;text-align:center;line-height:1.5;margin:12px 0 4px;", "연속으로 두 번 예약은 안 돼요 (접속자가 적을 땐 가능)"));
   }
