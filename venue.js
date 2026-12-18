@@ -14,6 +14,19 @@ export const IMAGES = {
   ticket: "",     // 티켓 안내 이미지
 };
 
+/* ★ 무대 조명(노란 빛줄기) 설정 — 여기 숫자만 바꾸면 돼요 */
+export const LIGHT = {
+  on: true,          // false 면 빛줄기가 사라져요
+  count: 10,         // 빛줄기 개수
+  opacity: 0.14,     // 진하기 (0.05 = 은은, 0.3 = 진함)
+  color: 0xfff1a8,   // 색 (예: 0xffb7d1 분홍, 0xb7ecff 하늘색)
+  width: 2.2,        // 빛줄기 굵기
+  length: 50,        // 빛줄기 길이
+  speed: 0.5,        // 움직이는 속도 (0 = 멈춤)
+  swing: 0.18,       // 좌우로 흔들리는 폭 (0 = 안 흔들림)
+  tilt: 0.55,        // 앞쪽으로 기울어진 정도
+};
+
 const WOOD = 0xb98a5a, WOOD_D = 0x7a5434, WOOD_L = 0xd9b27c, CREAM = 0xfff3d6;
 const WARM = 0xffd978;
 
@@ -230,7 +243,7 @@ export function buildExterior(THREE, scene, P) {
   /* ============================================================
      무대
      ============================================================ */
-  const SAG = 5, HALF = 27, PEAK = 25;
+  const SAG = 5, HALF = 34, PEAK = 25;
   const RR = (HALF * HALF + SAG * SAG) / (2 * SAG);                   // 지붕 곡률 반지름
   const CY = PEAK - RR;                                               // 곡선의 중심 높이
   const roofY = (x) => CY + Math.sqrt(Math.max(0, RR * RR - x * x));  // x 위치의 지붕 높이
@@ -288,11 +301,6 @@ export function buildExterior(THREE, scene, P) {
       m4.makeTranslation(RUNWAY.cx + sx * (RUNWAY.hw - 0.2), RUNWAY.top + 0.14, z); bulbs.setMatrixAt(n++, m4);
     }
     bulbs.count = n; scene.add(bulbs);
-    // 십자 무대 가운데 계단식 블록
-    const bk = new THREE.Group(); scene.add(bk);
-    box(bk, 0, TBAR.top + 0.28, TBAR.cz, 9, 0.5, 4.2, WOOD_L);
-    box(bk, 0, TBAR.top + 0.78, TBAR.cz, 5.6, 0.5, 2.8, WOOD);
-    box(bk, 0, TBAR.top + 1.2, TBAR.cz, 2.4, 0.35, 1.4, CREAM);
     // 드럼 단상 (무대 가운데 뒤쪽, 낮은 나무 단상)
     const dr = new THREE.Group(); scene.add(dr);
     box(dr, 0, TOP + 0.3, Z_BACK + 3.2, 9, 0.6, 5, WOOD);
@@ -316,19 +324,27 @@ export function buildExterior(THREE, scene, P) {
 
   /* ---------- 객석 구역 (펜스 칸막이 + 바닥 글자) ---------- */
   step("객석 구역", () => {
-    const zone = (x0, x1, z0, z1, label, color) => {
-      const t = canvasTex(128, 128, (g, w, h) => {
-        g.fillStyle = color; g.fillRect(0, 0, w, h);
-        g.strokeStyle = "rgba(255,255,255,0.85)"; g.lineWidth = 6; g.strokeRect(3, 3, 122, 122);
-        g.fillStyle = "rgba(255,255,255,.95)"; g.font = "bold 78px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-        g.fillText(label, 64, 68);
+    const zone = (x0, x1, z0, z1, label, color) => {           // 울타리 없이 바닥 표시만 (은은한 글자 + 얇은 테두리)
+      const t = canvasTex(256, 256, (g, w, h) => {
+        g.clearRect(0, 0, w, h);
+        const rg = g.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.62);
+        rg.addColorStop(0, color + "55"); rg.addColorStop(1, color + "00");
+        g.fillStyle = rg; g.fillRect(0, 0, w, h);
+        g.strokeStyle = "rgba(255,255,255,.8)"; g.lineWidth = 3; g.lineCap = "round";
+        const m = 20, L = 34;                                  // 네 모서리 ㄱ자 표시
+        for (const [cx, cy, sx, sy] of [[m, m, 1, 1], [w - m, m, -1, 1], [w - m, h - m, -1, -1], [m, h - m, 1, -1]]) {
+          g.beginPath(); g.moveTo(cx + sx * L, cy); g.lineTo(cx, cy); g.lineTo(cx, cy + sy * L); g.stroke();
+        }
+        g.beginPath(); g.arc(w / 2, h / 2, 62, 0, Math.PI * 2); g.lineWidth = 2; g.strokeStyle = "rgba(255,255,255,.7)"; g.stroke();
+        g.fillStyle = "rgba(255,255,255,.95)"; g.shadowColor = color; g.shadowBlur = 14;
+        g.font = "300 84px 'Helvetica Neue', Arial, sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText(label, w / 2, h / 2 + 4);
       });
-      const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), lay(basic({ map: t, transparent: true, opacity: 0.55 })));
+      const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), lay(basic({ map: t, transparent: true, opacity: 0.9, depthWrite: false })));
       m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, 0.08, (z0 + z1) / 2); scene.add(m);
-      barRect(x0, x1, z0, z1);
     };
-    zone(-20, -5.6, -22, -6, "L", "#ff9bb5"); zone(5.6, 20, -22, -6, "U", "#ffc86b");
-    zone(-12.5, -0.6, 17, 28, "C", "#7fd0a8"); zone(0.6, 12.5, 17, 28, "Y", "#8fb8ff");
+    zone(-20, -5.6, -22, -6, "L", "#ff8fb0"); zone(5.6, 20, -22, -6, "U", "#ffc15e");
+    zone(-12.5, -0.6, 17, 28, "C", "#6fd1a0"); zone(0.6, 12.5, 17, 28, "Y", "#7fb0ff");
   });
 
   step("펜스 기둥", () => {
@@ -351,30 +367,34 @@ export function buildExterior(THREE, scene, P) {
     box(scene, sx, sy - SCREEN_H / 2 - 0.3 - bw / 2, sz - 0.1, SCREEN_W + 0.6 + bw * 2, bw, 0.7, WOOD_L);
     for (const s of [-1, 1]) box(scene, sx + s * (SCREEN_W / 2 + 0.3 + bw / 2), sy, sz - 0.1, bw, SCREEN_H + 0.6 + bw * 2, 0.7, WOOD_L);
     // 옆 화면 2개: 영상 대신 부드럽게 변하는 무늬 (안쪽으로 살짝 기울어요)
-    const pw = 10, c = document.createElement("canvas"); c.width = 160; c.height = 288;
+    const pw = 14, ph = SCREEN_H + 2.5, CWD = 224, CHT = 310;
+    const c = document.createElement("canvas"); c.width = CWD; c.height = CHT;
     const g = c.getContext("2d");
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     let t = 0;
     const paint = () => {
       t += 1;
-      const gr = g.createLinearGradient(0, 0, 160, 288);
+      const gr = g.createLinearGradient(0, 0, CWD, CHT);
       const h1 = (200 + t * 3) % 360, h2 = (h1 + 70) % 360;
       gr.addColorStop(0, `hsl(${h1},80%,72%)`); gr.addColorStop(1, `hsl(${h2},85%,76%)`);
-      g.fillStyle = gr; g.fillRect(0, 0, 160, 288);
+      g.fillStyle = gr; g.fillRect(0, 0, CWD, CHT);
       g.fillStyle = "rgba(255,255,255,.35)";
       for (let i = 0; i < 5; i++) {
-        const cx = (i * 47 + t * 4) % 200 - 20, cy = 40 + i * 52;
-        g.beginPath(); g.arc(cx, cy, 16, 0, 7); g.arc(cx + 18, cy + 3, 12, 0, 7); g.arc(cx - 16, cy + 5, 11, 0, 7); g.fill();
+        const cx = (i * 61 + t * 5) % 280 - 30, cy = 50 + i * 58;
+        g.beginPath(); g.arc(cx, cy, 20, 0, 7); g.arc(cx + 22, cy + 4, 15, 0, 7); g.arc(cx - 20, cy + 6, 14, 0, 7); g.fill();
       }
-      g.fillStyle = "rgba(255,255,255,.9)"; g.font = "bold 30px sans-serif"; g.textAlign = "center";
-      g.fillText(SIGN_TEXT, 80, 150);
+      g.fillStyle = "rgba(255,255,255,.9)"; g.font = "bold 40px sans-serif"; g.textAlign = "center";
+      g.fillText(SIGN_TEXT, CWD / 2, CHT / 2);
       tex.needsUpdate = true;
     };
     paint(); setInterval(paint, 400);
+    const cyS = sy + 1.25;                                                    // 옆 화면 중심 높이 (살짝 위로)
     for (const s of [-1, 1]) {
-      const grp = new THREE.Group(); grp.position.set(s * (SCREEN_W / 2 + 0.3 + 0.4 + pw / 2 + 0.2), sy, sz - 0.1); grp.rotation.y = -s * 0.2; scene.add(grp);
-      box(grp, 0, 0, -0.15, pw + 0.5, SCREEN_H + 1.1, 0.3, WOOD_L);
-      const p = new THREE.Mesh(new THREE.PlaneGeometry(pw, SCREEN_H + 0.6), basic({ map: tex })); p.position.z = 0.02; grp.add(p);
+      const grp = new THREE.Group(); grp.position.set(s * (SCREEN_W / 2 + 0.9 + pw / 2), cyS, sz - 0.1); grp.rotation.y = -s * 0.2; scene.add(grp);
+      box(grp, 0, 0, -0.15, pw + 0.6, ph + 0.6, 0.3, WOOD_L);
+      const p = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), basic({ map: tex })); p.position.z = 0.02; grp.add(p);
+      const bot = cyS - ph / 2 - 0.3;                                         // 화면 아래 나무 받침 (땅까지)
+      box(scene, s * (SCREEN_W / 2 + 0.9 + pw / 2), bot / 2, sz - 0.4, pw + 0.6, bot, 1.6, WOOD_D);
     }
   });
 
@@ -390,10 +410,10 @@ export function buildExterior(THREE, scene, P) {
     for (const s of [-1, 1]) {
       pillar(s * 15.5, Z_BACK + 0.9, 1.4);                              // 큰 화면 양옆 굵은 기둥
       pillar(s * 20.4, Z_FRONT - 0.6, 1.0);                             // 앞쪽 모서리 기둥
-      pillar(s * 26.2, Z_BACK + 0.9, 1.2);                              // 바깥 기둥 (땅까지)
+      pillar(s * 33.2, Z_BACK + 0.9, 1.2);                              // 바깥 기둥 (땅까지)
     }
     // 바깥 기둥 아래쪽을 땅까지 이어요
-    for (const s of [-1, 1]) { box(scene, s * 26.2, TOP / 2, Z_BACK + 0.9, 1.2, TOP, 1.2, WOOD_D); }
+    for (const s of [-1, 1]) { box(scene, s * 33.2, TOP / 2, Z_BACK + 0.9, 1.2, TOP, 1.2, WOOD_D); }
     // 스피커 줄 (기둥 바깥쪽에 매달림)
     const spk = basic({ color: 0x3f3b46 }), grill = basic({ color: 0x6f6a78 });
     for (const s of [-1, 1]) {
@@ -477,23 +497,24 @@ export function buildExterior(THREE, scene, P) {
         lens.rotation.x = Math.PI / 2; lens.position.set(x, 20.59, z); scene.add(lens);
       }
     }
-    // 노란 십자 빛줄기
-    const beamMat = basic({ color: 0xfff1a8, transparent: true, opacity: 0.14, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-    const beams = [];
-    for (let i = 0; i < 10; i++) {
-      const L = 50;
-      const g = new THREE.Group(); g.position.set(-18 + i * 4, 20.6, Z_BACK + 6);
-      const cone = new THREE.Mesh(new THREE.ConeGeometry(2.2, L, 14, 1, true), beamMat);
-      cone.position.y = -L / 2;                                              // 뾰족한 끝이 조명 쪽
-      g.add(cone); scene.add(g); beams.push(g);
-    }
-    anims.push((t) => {
-      beams.forEach((g, i) => {
-        const dir = i % 2 ? 1 : -1;
-        g.rotation.z = dir * (0.35 + Math.sin(t * 0.5 + i) * 0.18);
-        g.rotation.x = 0.55 + Math.cos(t * 0.4 + i * 0.7) * 0.15;
+    // 노란 십자 빛줄기 (설정은 맨 위 LIGHT)
+    if (LIGHT.on && LIGHT.count > 0) {
+      const beamMat = basic({ color: LIGHT.color, transparent: true, opacity: LIGHT.opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      const beams = [], n = LIGHT.count;
+      for (let i = 0; i < n; i++) {
+        const g = new THREE.Group(); g.position.set(n > 1 ? -18 + i * 36 / (n - 1) : 0, 20.6, Z_BACK + 6);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(LIGHT.width, LIGHT.length, 14, 1, true), beamMat);
+        cone.position.y = -LIGHT.length / 2;                                // 뾰족한 끝이 조명 쪽
+        g.add(cone); scene.add(g); beams.push(g);
+      }
+      anims.push((t) => {
+        beams.forEach((g, i) => {
+          const dir = i % 2 ? 1 : -1, sp = LIGHT.speed;
+          g.rotation.z = dir * (0.35 + Math.sin(t * sp + i) * LIGHT.swing);
+          g.rotation.x = LIGHT.tilt + Math.cos(t * sp * 0.8 + i * 0.7) * LIGHT.swing * 0.8;
+        });
       });
-    });
+    }
   });
 
   /* ============================================================
