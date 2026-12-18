@@ -553,16 +553,16 @@ export function buildExterior(THREE, scene, P) {
       } catch (e) {}
     };
     const makeBeam = (len, rCore, rOut, up) => {
-      const g = new THREE.Group(), parts = {};
+      const g = new THREE.Group(), parts = {}, cones = [];
       for (const [key, r, segs] of [["out", rOut, 18], ["core", rCore, 12]]) {
         const geo = new THREE.ConeGeometry(r, len, segs, 1, true);
         if (up) { geo.rotateX(Math.PI); fadeCone(geo, -len / 2, len); } else fadeCone(geo, len / 2, len);
         const mt = basic({ color: 0xffffff, vertexColors: true, transparent: true, opacity: 0.2, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-        const cone = new THREE.Mesh(geo, mt); cone.position.y = up ? len / 2 : -len / 2; g.add(cone); parts[key] = mt;
+        const cone = new THREE.Mesh(geo, mt); cone.position.y = up ? len / 2 : -len / 2; g.add(cone); parts[key] = mt; cones.push(cone);
       }
       const gm = new THREE.SpriteMaterial({ map: glowTex, color: 0xffffff, transparent: true, opacity: 0.8, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
       const gl = new THREE.Sprite(gm); gl.scale.set(up ? 2.6 : 3.4, up ? 2.6 : 3.4, 1); g.add(gl);
-      return { g, out: parts.out, core: parts.core, glow: gm };
+      return { g, out: parts.out, core: parts.core, glow: gm, cones, len, up, s: 1 };
     };
     const WHITE_ = new THREE.Color(1, 1, 1), tmpC = new THREE.Color();
     const setBeam = (B, color, op) => {                                  // 색과 진하기 적용 (심은 색을 하얗게 섞어요)
@@ -570,6 +570,7 @@ export function buildExterior(THREE, scene, P) {
       B.core.color.copy(color).lerp(WHITE_, 0.55); B.core.opacity = Math.min(1, op * 3.2);
       B.glow.color.copy(color).lerp(WHITE_, 0.35); B.glow.opacity = Math.min(1, 0.25 + op * 3);
     };
+    const setLen = (B, s) => { if (B.s === s) return; B.s = s; for (const c of B.cones) { c.scale.y = s; c.position.y = (B.up ? 1 : -1) * B.len / 2 * s; } };   // 빛줄기 길이만 줄이고 늘려요
     const beams = [];
     for (let i = 0; i < NB; i++) {
       const B = makeBeam(LIGHT.length, LIGHT.width * 0.28, LIGHT.width * 0.95, false);
@@ -582,7 +583,7 @@ export function buildExterior(THREE, scene, P) {
     const fbeams = [], fixtures = [];
     const fixGeo = new THREE.BoxGeometry(1.2, 0.34, 0.5);
     for (let i = 0; i < NF; i++) {
-      const B = makeBeam(40, 0.3, 1.0, true);
+      const B = makeBeam(46, 0.3, 1.0, true);
       const x = -20 + i * 40 / (NF - 1);
       B.g.position.set(x, TOP + 0.3, Z_FRONT - 1.8); B.g.visible = false; scene.add(B.g); fbeams.push(B);
       const fm = new THREE.MeshBasicMaterial({ color: 0x222226 }), fx = new THREE.Mesh(fixGeo, fm);    // 무대 바닥의 LED 조명 상자
@@ -599,13 +600,13 @@ export function buildExterior(THREE, scene, P) {
         const g = B.g, show = L.on && i < Math.min(L.count, NB);
         g.visible = show;
         if (!show) return;
-        const dir = i % 2 ? 1 : -1, sp = L.speed;
+        const sp = L.speed, inward = g.position.x < 0 ? 1 : -1;               // 가운데쪽(안쪽)으로 모이며 엇갈려요 → 무대 밖으로 안 나가요
         if (L.fan) {
-          g.rotation.z = (i - (NB - 1) / 2) * 0.1 + Math.sin(t * sp + i) * L.swing * 0.3;
-          g.rotation.x = L.tilt;
+          g.rotation.z = (i - (NB - 1) / 2) * 0.05 + Math.sin(t * sp + i) * L.swing * 0.3;
+          g.rotation.x = -L.tilt;                                          // 음수 = 객석(앞) 쪽으로 기울어요
         } else {
-          g.rotation.z = dir * (0.35 + Math.sin(t * sp + i) * L.swing);
-          g.rotation.x = L.tilt + Math.cos(t * sp * 0.8 + i * 0.7) * L.swing * 0.8;
+          g.rotation.z = inward * (i % 2 === 0 ? 0.3 + Math.sin(t * sp + i) * L.swing : -0.05 + Math.sin(t * sp + i) * L.swing * 0.7);
+          g.rotation.x = -(L.tilt + Math.cos(t * sp * 0.8 + i * 0.7) * L.swing * 0.8);
         }
         if (L.rainbow) tmpC.setHSL(((t * 0.08 + i / NB) % 1), 0.9, 0.6);
         else if (L.colors && L.colors.length) tmpC.setHex(L.colors[i % L.colors.length]);
@@ -620,8 +621,8 @@ export function buildExterior(THREE, scene, P) {
         if (!show) return;
         const sp = LF.speed, sw = LF.swing, toCrowd = LF.aim === "crowd" || (LF.aim !== "up" && i % 2 === 0);
         const side = (i - (NF - 1) / 2);
-        if (toCrowd) { g.rotation.x = 1.05 + Math.sin(t * sp + i) * sw * 0.6; g.rotation.z = Math.sin(t * sp * 0.9 + i * 1.3) * sw * 1.2 + side * 0.03; }
-        else { g.rotation.x = Math.sin(t * sp + i) * sw * 0.5; g.rotation.z = side * 0.05 + Math.sin(t * sp * 0.8 + i * 1.3) * sw; }
+        if (toCrowd) { setLen(B, 1); g.rotation.x = 1.38 + Math.sin(t * sp + i) * sw * 0.5; g.rotation.z = Math.sin(t * sp * 0.9 + i * 1.3) * sw * 1.0 - side * 0.02; }   // 객석 위를 낮게 스치듯 비춰요
+        else { setLen(B, 15 / 46); g.rotation.x = Math.sin(t * sp + i) * sw * 0.4; g.rotation.z = -side * 0.035 + Math.sin(t * sp * 0.8 + i * 1.3) * sw * 0.5; }   // 위쪽 빛은 짧게, 안쪽으로 모여서 무대 밖으로 안 나가요
         if (LF.rainbow) tmpC.setHSL(((t * 0.08 + i / NF) % 1), 0.9, 0.6);
         else if (LF.colors && LF.colors.length) tmpC.setHex(LF.colors[i % LF.colors.length]);
         else tmpC.setHex(LF.color);
