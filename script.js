@@ -135,7 +135,8 @@ const hole = new THREE.Mesh(
   new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0, transparent: true, blending: THREE.NoBlending }));
 hole.position.set(SCREEN_POS[0], SCREEN_POS[1], SCREEN_POS[2] + 0.02);
 scene.add(hole);
-import("./venue.js?t=" + Date.now()).then((m) => m.buildExterior(THREE, scene, { R_WALL, WALL_H, GATE, FLOOR_Y, R_MAX, MAIN, RUNWAY, TBAR, SCREEN_W, SCREEN_H, SCREEN_POS, getMe: () => me })).catch((e) => console.log("외관 오류", e));
+const STAGE = {};                                              /* 무대 연출(effects.js)과 풍경(venue.js)이 주고받는 통로 */
+import("./venue.js?t=" + Date.now()).then((m) => m.buildExterior(THREE, scene, { STAGE, R_WALL, WALL_H, GATE, FLOOR_Y, R_MAX, MAIN, RUNWAY, TBAR, SCREEN_W, SCREEN_H, SCREEN_POS, getMe: () => me })).catch((e) => console.log("외관 오류", e));
 
 /* ============ 5. 영상: 2D 투영(호모그래피) ============ */
 const _c = [
@@ -1897,14 +1898,16 @@ animate();
 
 /* ============ 13. 확장 기능 불러오기 (파일 하나 = 기능 하나) ============ */
 const EXT_CTX = {
-  THREE, scene, camera, renderer, db, auth, ROOM, VIDEO_ID, EXT, PH, toast, me, ready,
+  THREE, scene, camera, renderer, db, auth, ROOM, VIDEO_ID, EXT, PH, toast, me, ready, STAGE,
+  getVideoId: () => VIDEO_ID, getFxQuality: () => fxQuality,
+  getVideoTime: () => { try { return ytReady && yt.getPlayerState() === 1 ? yt.getCurrentTime() : null; } catch (e) { return null; } },
   serverNow, hasBad, LINK_RE, cleanName, cleanMsg, bindWarn,
   getMyId: () => myId, getMyName: () => myName, getInGame: () => inGame, getIsAdmin: () => isAdmin, isAdminUid: (u) => ADMINS.has(u),
   getPhoneView: () => phoneView, showView, openPhone, closePhone,
   ACCT_KEYS, needGate, markGateShown: () => { gateShown = true; }, gateDone: () => gateResolve(),
 };
 setTimeout(() => { const b = document.getElementById("boot"); if (b) b.remove(); }, 20000);   /* 안전장치: 로딩 화면이 남지 않게 */
-for (const f of ["./account.js", "./guestbook.js", "./photo.js", "./admin.js"]) {
+for (const f of ["./account.js", "./guestbook.js", "./photo.js", "./admin.js", "./effects.js"]) {
   import(f + "?t=" + Date.now()).then((m) => m.init(EXT_CTX)).catch((e) => {
     console.log("확장 기능 오류", f, e);
     if (f === "./account.js") { const b = document.getElementById("boot"); if (b) b.remove(); }
