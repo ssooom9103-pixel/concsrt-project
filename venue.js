@@ -99,43 +99,90 @@ export function buildExterior(THREE, scene, P) {
     return m;
   };
 
-  /* ---------- 하늘 (낮 → 노을 느낌, 무대 뒤로 해와 무지개) ---------- */
-  step("하늘", () => {
-    const tex = canvasTex(2048, 1024, (g, w, h) => {
-      const gr = g.createLinearGradient(0, 0, 0, h / 2);
-      gr.addColorStop(0, "#4f9be6"); gr.addColorStop(0.55, "#8fcdf5");
-      gr.addColorStop(0.85, "#d9ecf6"); gr.addColorStop(1, "#ffe9c9");
-      g.fillStyle = gr; g.fillRect(0, 0, w, h / 2);
-      g.fillStyle = "#cfe9b8"; g.fillRect(0, h / 2, w, h / 2);
-      const U = (u) => u * w, hz = h / 2;
-      // 해 (무대 뒤쪽 = -z 방향 = u 0.75)
-      const sx = U(0.75), sy = hz * 0.82;
-      const sun = g.createRadialGradient(sx, sy, 0, sx, sy, 240);
-      sun.addColorStop(0, "rgba(255,246,200,1)"); sun.addColorStop(0.12, "rgba(255,236,170,.95)");
-      sun.addColorStop(0.3, "rgba(255,214,150,.45)"); sun.addColorStop(1, "rgba(255,214,150,0)");
-      g.fillStyle = sun; g.fillRect(0, 0, w, hz);
-      // 무지개
+  /* ---------- 하늘 (접속한 기기의 시계에 맞춰 새벽/낮/노을/밤으로 바뀌어요 — 배경만 바뀌고 공연장은 늘 밝아요) ---------- */
+  const bgMats = []; let seaMat = null, cloudMat = null, skyTex = null, skyCtx = null, skyHour = null, hourOverride = null;
+  const bgMat = (color) => { const m = basic({ color }); bgMats.push({ m, base: new THREE.Color(color) }); return m; };
+  const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+  const K = (h, top, mid, hor, cloud, star, dark) => ({ h, top: rgb(top), mid: rgb(mid), hor: rgb(hor), cloud: rgb(cloud), star, dark });
+  const SKYK = [                                            // 시간대별 하늘 색 (시, 위쪽, 가운데, 지평선, 구름, 별, 어두움)
+    K(0, "#1f2b5e", "#33447f", "#5666a6", "#8fa0d0", 1, 1),   K(5, "#3a4c8f", "#9a7fb8", "#ffb59a", "#ffc4b8", 0.4, 0.5),
+    K(7, "#5aa4ec", "#a7d6f7", "#ffe9cf", "#ffffff", 0, 0.1), K(12, "#4f9be6", "#8fcdf5", "#e8f2f8", "#ffffff", 0, 0),
+    K(17, "#5aa0e0", "#b7d6ee", "#ffe3b8", "#fff6ea", 0, 0),  K(19, "#4a5ea8", "#e49a8a", "#ffc07a", "#ffb08a", 0.15, 0.3),
+    K(21, "#2a3672", "#4f5494", "#a96e8e", "#a58fc0", 0.8, 0.8), K(24, "#1f2b5e", "#33447f", "#5666a6", "#8fa0d0", 1, 1),
+  ];
+  const keyAt = (hr) => {
+    let i = 0; while (i < SKYK.length - 2 && hr >= SKYK[i + 1].h) i++;
+    const a = SKYK[i], b = SKYK[i + 1], t = Math.max(0, Math.min(1, (hr - a.h) / (b.h - a.h)));
+    const L = (x, y) => x.map((v, n) => v + (y[n] - v) * t);
+    return { top: L(a.top, b.top), mid: L(a.mid, b.mid), hor: L(a.hor, b.hor), cloud: L(a.cloud, b.cloud), star: a.star + (b.star - a.star) * t, dark: a.dark + (b.dark - a.dark) * t };
+  };
+  const css = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a === undefined ? 1 : a})`;
+  const drawSky = (hr) => {
+    const g = skyCtx, w = 1024, h = 512, hz = h / 2, k = keyAt(hr);
+    let sd = 777; const rr = () => (sd = (sd * 16807) % 2147483647) / 2147483647;     // 매번 같은 별/구름 위치
+    const gr = g.createLinearGradient(0, 0, 0, hz);
+    gr.addColorStop(0, css(k.top)); gr.addColorStop(0.55, css(k.mid)); gr.addColorStop(1, css(k.hor));
+    g.fillStyle = gr; g.fillRect(0, 0, w, hz);
+    g.fillStyle = css(k.hor); g.fillRect(0, hz, w, hz);
+    if (k.star > 0.02) for (let i = 0; i < 160; i++) {
+      const x = rr() * w, y = rr() * hz * 0.9, r = 0.6 + rr() * 1.1, a = k.star * (0.4 + rr() * 0.6);
+      g.fillStyle = `rgba(255,255,240,${a})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
+    }
+    const body = (x, y, rad, c0, c1) => {                           // 해/달 (빛 번짐 + 동그라미)
+      const gl = g.createRadialGradient(x, y, 0, x, y, rad * 6);
+      gl.addColorStop(0, c0); gl.addColorStop(0.25, c1); gl.addColorStop(1, "rgba(255,230,180,0)");
+      g.fillStyle = gl; g.fillRect(x - rad * 6, y - rad * 6, rad * 12, rad * 12);
+    };
+    const es = Math.sin(Math.PI * (hr - 6) / 12);                     // 해의 높이 (6시 뜸 ~ 18시 짐)
+    if (es > -0.12) {
+      const y = hz * (1 - 0.55 * (es * 0.8 + 0.1)), warm = Math.max(0, 1 - es * 2.2);
+      body(w * 0.75, y, 20, `rgba(255,${246 - warm * 60 | 0},${210 - warm * 90 | 0},1)`, `rgba(255,${214 - warm * 40 | 0},${150 - warm * 30 | 0},.5)`);
+    }
+    const hm = ((hr - 18) % 24 + 24) % 24, em = Math.sin(Math.PI * hm / 12);   // 달 (18시 뜸 ~ 6시 짐)
+    if (em > -0.12 && k.dark > 0.3) {
+      const y = hz * (1 - 0.55 * (em * 0.8 + 0.1));
+      body(w * 0.85, y, 11, "rgba(255,255,245,.95)", "rgba(220,230,255,.35)");
+      g.fillStyle = "rgba(250,250,238,.98)"; g.beginPath(); g.arc(w * 0.85, y, 13, 0, 7); g.fill();
+      g.fillStyle = "rgba(200,205,220,.5)"; g.beginPath(); g.arc(w * 0.85 + 4, y - 3, 3.5, 0, 7); g.arc(w * 0.85 - 4, y + 4, 2.5, 0, 7); g.fill();
+    }
+    const rbA = Math.max(0, 1 - Math.abs(hr - 12) / 5) * 0.55;       // 무지개는 낮에만
+    if (rbA > 0.02) {
       const rb = ["#ff8a8a", "#ffb870", "#fff08a", "#9ee38f", "#8cc8ff", "#b69cff"];
-      const rx = U(0.64), ry = hz + 20;
-      for (let i = 0; i < rb.length; i++) {
-        g.strokeStyle = rb[i]; g.globalAlpha = 0.55; g.lineWidth = 10;
-        g.beginPath(); g.arc(rx, ry, 250 - i * 9, Math.PI, 0); g.stroke();
-      }
+      for (let i = 0; i < rb.length; i++) { g.strokeStyle = rb[i]; g.globalAlpha = rbA; g.lineWidth = 6; g.beginPath(); g.arc(w * 0.64, hz + 10, 125 - i * 5, Math.PI, 0); g.stroke(); }
       g.globalAlpha = 1;
-      // 구름
-      for (let i = 0; i < 22; i++) {
-        const x = rnd() * w, y = hz * (0.25 + rnd() * 0.55), r = 40 + rnd() * 60;
-        for (let k = 0; k < 5; k++) {
-          const cx = x + k * r * 0.55, cr = r * (0.7 + rnd() * 0.5);
-          const rg = g.createRadialGradient(cx, y, 0, cx, y, cr);
-          rg.addColorStop(0, "rgba(255,255,255,0.92)"); rg.addColorStop(0.6, "rgba(255,255,255,0.7)"); rg.addColorStop(1, "rgba(255,255,255,0)");
-          g.fillStyle = rg; g.beginPath(); g.ellipse(cx, y, cr, cr * 0.55, 0, 0, Math.PI * 2); g.fill();
-        }
+    }
+    for (let i = 0; i < 22; i++) {                                    // 구름
+      const x = rr() * w, y = hz * (0.25 + rr() * 0.55), r = 20 + rr() * 30;
+      for (let n = 0; n < 5; n++) {
+        const cx = x + n * r * 0.55, cr = r * (0.7 + rr() * 0.5);
+        const rg = g.createRadialGradient(cx, y, 0, cx, y, cr);
+        rg.addColorStop(0, css(k.cloud, 0.92)); rg.addColorStop(0.6, css(k.cloud, 0.7)); rg.addColorStop(1, css(k.cloud, 0));
+        g.fillStyle = rg; g.beginPath(); g.ellipse(cx, y, cr, cr * 0.55, 0, 0, Math.PI * 2); g.fill();
       }
-    });
+    }
+    skyTex.needsUpdate = true;
+    // 바다·먼 섬·떠다니는 구름 색 맞추기 (공연장은 그대로)
+    if (seaMat) seaMat.color.setRGB(1 - 0.38 * k.dark, 1 - 0.32 * k.dark, 1 - 0.1 * k.dark);
+    if (cloudMat) cloudMat.color.setRGB(k.cloud[0] / 255, k.cloud[1] / 255, k.cloud[2] / 255);
+    for (const { m, base } of bgMats) {
+      m.color.copy(base).multiplyScalar(1 - 0.42 * k.dark); m.color.b = Math.min(1, m.color.b * (1 + 0.25 * k.dark));
+    }
+  };
+  const skyUpdate = (force) => {
+    if (!skyCtx) return;
+    const d = new Date(), hr = hourOverride != null ? hourOverride : d.getHours() + d.getMinutes() / 60;
+    if (!force && skyHour != null && Math.abs(hr - skyHour) < 0.05) return;
+    skyHour = hr; drawSky(hr);
+  };
+  step("하늘", () => {
+    const c = document.createElement("canvas"); c.width = 1024; c.height = 512; skyCtx = c.getContext("2d");
+    skyTex = new THREE.CanvasTexture(c); skyTex.colorSpace = THREE.SRGBColorSpace;
     const sky = new THREE.Mesh(new THREE.SphereGeometry(450, 48, 24),
-      basic({ map: tex, side: THREE.BackSide, depthWrite: false, fog: false }));
+      basic({ map: skyTex, side: THREE.BackSide, depthWrite: false, fog: false }));
     sky.renderOrder = -10; scene.add(sky);
+    skyUpdate(true);
+    setInterval(() => { try { skyUpdate(false); } catch (e) {} }, 30000);
+    if (STAGE) STAGE.sky = { setHour: (h) => { hourOverride = h == null ? null : Number(h); skyUpdate(true); }, getHour: () => skyHour };
   });
 
   /* ---------- 바다 + 섬 (잔디 / 절벽) ---------- */
@@ -148,7 +195,8 @@ export function buildExterior(THREE, scene, P) {
         g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + 10, y - 6, x + 22, y); g.stroke();
       }
     }, [40, 40]);
-    flat(new THREE.CircleGeometry(700, 48), basic({ map: sea }), -4.2);
+    seaMat = basic({ map: sea });
+    flat(new THREE.CircleGeometry(700, 48), seaMat, -4.2);
 
     const cliff = canvasTex(256, 128, (g, w, h) => {
       g.fillStyle = "#c9a06a"; g.fillRect(0, 0, w, h);
@@ -212,23 +260,23 @@ export function buildExterior(THREE, scene, P) {
     for (let k = 0; k < 11; k++) {
       const th = (k / 11) * Math.PI * 2 + rnd() * 0.4, r = 215 + rnd() * 110, rad = 20 + rnd() * 26;
       const g = new THREE.Group(); g.position.set(r * Math.sin(th), 0, r * Math.cos(th)); scene.add(g);
-      const c = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 0.7, 9, 24), basic({ color: 0xc9a06a }));
+      const c = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad * 0.7, 9, 24), bgMat(0xc9a06a));
       c.position.y = -4.5; g.add(c);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 0.4, 24), basic({ color: 0x9bd36f }));
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(rad, rad, 0.4, 24), bgMat(0x9bd36f));
       cap.position.y = -0.2; g.add(cap);
-      const hill = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.7, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), basic({ color: 0x86c45f }));
+      const hill = new THREE.Mesh(new THREE.SphereGeometry(rad * 0.7, 20, 12, 0, Math.PI * 2, 0, Math.PI / 2), bgMat(0x86c45f));
       hill.scale.y = 0.5 + rnd() * 0.4; g.add(hill);
       for (let t = 0; t < 3; t++) {
         const a = rnd() * 6.28, d = rad * (0.2 + rnd() * 0.5), s = 1.4 + rnd() * 1.2;
-        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.3 * s, 0.4 * s, 2.2 * s, 6), basic({ color: 0x7b5b3c }));
+        const tr = new THREE.Mesh(new THREE.CylinderGeometry(0.3 * s, 0.4 * s, 2.2 * s, 6), bgMat(0x7b5b3c));
         tr.position.set(Math.cos(a) * d, 1.1 * s + 0.3, Math.sin(a) * d); g.add(tr);
-        const lf = new THREE.Mesh(new THREE.IcosahedronGeometry(1.8 * s, 1), basic({ color: 0x6f9b57 }));
+        const lf = new THREE.Mesh(new THREE.IcosahedronGeometry(1.8 * s, 1), bgMat(0x6f9b57));
         lf.position.set(tr.position.x, 3.2 * s + 0.3, tr.position.z); g.add(lf);
       }
     }
     // 둥둥 떠다니는 구름
     const cloudGroup = new THREE.Group(); scene.add(cloudGroup);
-    const sph = new THREE.SphereGeometry(1, 10, 8), cm = basic({ color: 0xffffff });
+    const sph = new THREE.SphereGeometry(1, 10, 8), cm = cloudMat = basic({ color: 0xffffff });
     for (let i = 0; i < 20; i++) {
       const th = rnd() * Math.PI * 2, r = 130 + rnd() * 250, y = 75 + rnd() * 70;
       const c = new THREE.Group(); c.position.set(r * Math.sin(th), y, r * Math.cos(th)); cloudGroup.add(c);
@@ -686,6 +734,7 @@ export function buildExterior(THREE, scene, P) {
     fl.frustumCulled = false; if (fl.instanceColor) fl.instanceColor.needsUpdate = true; scene.add(fl);
   });
 
+  step("하늘 색 맞추기", () => skyUpdate(true));
   if (STAGE) STAGE.info = { Z_BACK, Z_FRONT, TOP, MAIN, roofY, R_WALL, R_MAX };
 
   /* ---------- 통과 못 하게 막기 + 움직이는 것들 ---------- */
