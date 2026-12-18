@@ -15,8 +15,8 @@
    ★ 운영자 계정으로 들어가면 왼쪽 위 "🎛 연출" 버튼에서 직접 눌러 보고, 시간 기록을 켜면 아래 줄을 자동으로 적어 줘요. */
 
 export const CUES = {
-  /* 지금 테스트 영상 (예시예요. 실제 노래 영상을 넣으면 이 ID를 바꿔 주세요) */
-  "2-P-NIiLiQc": [
+  /* 곡 1 영상 (예시예요. 실제 연출에 맞게 고쳐 주세요) */
+  "CHLcfBuO9i8": [
     { at: "0:00", lights: "calm" },
     { at: "0:20", lights: "warm", fog: "thin" },
     { at: "0:40", lights: "pink", confetti: "burst", petals: "burst" },
