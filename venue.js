@@ -243,7 +243,7 @@ export function buildExterior(THREE, scene, P) {
   /* ============================================================
      무대
      ============================================================ */
-  const SAG = 5, HALF = 34, PEAK = 25;
+  const SAG = 5, HALF = 30, PEAK = 25;
   const RR = (HALF * HALF + SAG * SAG) / (2 * SAG);                   // 지붕 곡률 반지름
   const CY = PEAK - RR;                                               // 곡선의 중심 높이
   const roofY = (x) => CY + Math.sqrt(Math.max(0, RR * RR - x * x));  // x 위치의 지붕 높이
@@ -290,9 +290,6 @@ export function buildExterior(THREE, scene, P) {
       // 앞쪽 널빤지 무늬
       const front = new THREE.Mesh(new THREE.PlaneGeometry(p.hw * 2, p.top - 0.3), sk);
       front.position.set(p.cx, (p.top - 0.3) / 2, p.cz + p.hd + 0.02); g.add(front);
-      // 은색 펜스 (예전과 같은 간격)
-      const m = 0.8;
-      barRect(p.cx - p.hw - m, p.cx + p.hw + m, p.cz - p.hd - m, p.cz + p.hd + m);
     }
     // 드럼 단상 (무대 가운데 뒤쪽, 낮은 나무 단상)
     const dr = new THREE.Group(); scene.add(dr);
@@ -315,13 +312,6 @@ export function buildExterior(THREE, scene, P) {
     }
   });
 
-  step("펜스 기둥", () => {
-    const im = new THREE.InstancedMesh(new THREE.BoxGeometry(0.14, 1.15, 0.14), barrMat, barrPosts.length);
-    const m4 = new THREE.Matrix4();
-    barrPosts.forEach(([x, z], i) => { m4.makeTranslation(x, 0.575, z); im.setMatrixAt(i, m4); });
-    scene.add(im);
-  });
-
   /* ---------- 큰 화면 틀 + 옆 화면 ---------- */
   step("화면", () => {
     const [sx, sy, sz] = SCREEN_POS;
@@ -335,31 +325,29 @@ export function buildExterior(THREE, scene, P) {
     box(scene, sx, sy - SCREEN_H / 2 - 0.3 - bw / 2, sz - 0.1, SCREEN_W + 0.6 + bw * 2, bw, 0.7, WOOD_L);
     for (const s of [-1, 1]) box(scene, sx + s * (SCREEN_W / 2 + 0.3 + bw / 2), sy, sz - 0.1, bw, SCREEN_H + 0.6 + bw * 2, 0.7, WOOD_L);
     // 옆 화면 2개: 영상 대신 부드럽게 변하는 무늬 (안쪽으로 살짝 기울어요)
-    const pw = 16, ph = SCREEN_H + 2.5, CWD = 256, CHT = 310;
+    const pw = 8, ph = 13.5, CWD = 160, CHT = 270;                           // 옆 화면: 큰 화면보다 작은 직사각형
     const c = document.createElement("canvas"); c.width = CWD; c.height = CHT;
     const g = c.getContext("2d");
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
     let t = 0;
-    const paint = () => {                                                      // 부드럽게 색이 변하는 바탕 + 큰 글씨
+    const paint = () => {                                                      // 영상을 방해하지 않게 차분한 색이 천천히 변해요
       t += 1;
       const gr = g.createLinearGradient(0, 0, CWD, CHT);
-      const h1 = (200 + t * 3) % 360, h2 = (h1 + 70) % 360;
-      gr.addColorStop(0, `hsl(${h1},80%,72%)`); gr.addColorStop(1, `hsl(${h2},85%,76%)`);
+      const h1 = (210 + t * 2) % 360, h2 = (h1 + 60) % 360;
+      gr.addColorStop(0, `hsl(${h1},55%,42%)`); gr.addColorStop(1, `hsl(${h2},60%,50%)`);
       g.fillStyle = gr; g.fillRect(0, 0, CWD, CHT);
-      g.fillStyle = "#ffffff"; g.font = "900 78px 'Arial Black', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-      g.shadowColor = "rgba(0,0,0,.25)"; g.shadowBlur = 12;
+      g.fillStyle = "rgba(255,255,255,.88)"; g.font = "900 46px 'Arial Black', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
       g.fillText(SIGN_TEXT, CWD / 2, CHT / 2);
-      g.shadowBlur = 0;
       tex.needsUpdate = true;
     };
-    paint(); setInterval(paint, 400);
-    const cyS = sy + 1.25, xS = 16.4 + pw / 2;                                // 기둥 바로 옆부터 바깥 기둥까지 꽉 채움
+    paint(); setInterval(paint, 500);
+    const xS = 17.4 + pw / 2;                                                  // 큰 기둥 바로 바깥
     for (const s of [-1, 1]) {
-      const grp = new THREE.Group(); grp.position.set(s * xS, cyS, sz - 0.1); scene.add(grp);
-      box(grp, 0, 0, -0.15, pw + 0.4, ph + 0.5, 0.3, WOOD_L);
+      const grp = new THREE.Group(); grp.position.set(s * xS, sy, sz - 0.1); scene.add(grp);
+      box(grp, 0, 0, -0.15, pw + 0.3, ph + 0.3, 0.3, 0x2a2530);                // 얇은 어두운 테두리
       const p = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), basic({ map: tex })); p.position.z = 0.02; grp.add(p);
-      const bot = cyS - ph / 2 - 0.25;                                         // 화면 아래 나무 받침 (땅까지)
-      box(scene, s * xS, bot / 2, sz - 0.4, pw + 0.4, bot, 1.6, WOOD_D);
+      const bot = sy - ph / 2 - 0.15;                                          // 화면 아래 받침 (무대 바닥까지)
+      box(scene, s * xS, (TOP + bot) / 2, sz - 0.4, pw + 0.3, bot - TOP, 1.4, 0x3a2f2a);
     }
   });
 
@@ -374,11 +362,9 @@ export function buildExterior(THREE, scene, P) {
     };
     for (const s of [-1, 1]) {
       pillar(s * 15.5, Z_BACK + 0.9, 1.4);                              // 큰 화면 양옆 굵은 기둥
-      pillar(s * 20.4, Z_FRONT - 0.6, 1.0);                             // 앞쪽 모서리 기둥
-      pillar(s * 33.2, Z_BACK + 0.9, 1.2);                              // 바깥 기둥 (땅까지)
+      pillar(s * 26.4, Z_FRONT - 0.6, 1.0);                             // 앞쪽 모서리 기둥
+      pillar(s * 27.4, Z_BACK + 0.9, 1.2);                              // 바깥 기둥 (땅까지)
     }
-    // 바깥 기둥 아래쪽을 땅까지 이어요
-    for (const s of [-1, 1]) { box(scene, s * 33.2, TOP / 2, Z_BACK + 0.9, 1.2, TOP, 1.2, WOOD_D); }
     // 스피커 줄 (기둥 바깥쪽에 매달림)
     const spk = basic({ color: 0x3f3b46 }), grill = basic({ color: 0x6f6a78 });
     for (const s of [-1, 1]) {
