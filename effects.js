@@ -2,21 +2,23 @@
    연출표는 stage_cues.js 에 있어요. 이 파일은 연출표를 읽어서 실행하는 엔진이에요.
    운영자 계정으로 들어오면 왼쪽 위에 "🎛 연출" 버튼이 생겨요 (바로 눌러 보기 + 시간 기록). */
 
-const BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.14, speed: 0.5, swing: 0.18, tilt: 0.55, strobe: 0, fan: false, count: 10 };
+const BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.2, speed: 0.5, swing: 0.18, tilt: 0.55, strobe: 0, fan: false, count: 16 };
 /* 핀조명 이름표 (stage_cues.js 에서 pin: "이름" 으로 불러요) */
 export const PRESETS = {
   warm:    {},
   off:     { on: false },
-  calm:    { color: 0xb7d8ff, opacity: 0.1, speed: 0.25, swing: 0.1 },
-  pink:    { color: 0xffb7d1, opacity: 0.18 },
-  blue:    { color: 0x9ad0ff, opacity: 0.18 },
-  green:   { color: 0xa8f0c0, opacity: 0.16 },
-  purple:  { color: 0xc9a7ff, opacity: 0.2 },
-  gold:    { color: 0xffc94d, opacity: 0.2, speed: 0.7 },
-  rainbow: { rainbow: true, opacity: 0.2, speed: 0.8, swing: 0.25 },
-  sweep:   { opacity: 0.2, speed: 1.3, swing: 0.45 },
-  fan:     { fan: true, opacity: 0.18, speed: 0.4, tilt: 0.25 },
-  strobe:  { color: 0xffffff, opacity: 0.22, strobe: 5, speed: 1.6, swing: 0.3 },
+  calm:    { color: 0xb7d8ff, opacity: 0.16, speed: 0.25, swing: 0.1 },
+  pink:    { color: 0xff8fbd, opacity: 0.24 },
+  blue:    { color: 0x5aa8ff, opacity: 0.26 },
+  green:   { color: 0x6dff9e, opacity: 0.24 },
+  purple:  { color: 0xb07bff, opacity: 0.26 },
+  gold:    { color: 0xffc233, opacity: 0.26, speed: 0.7 },
+  red:     { color: 0xff3b3b, opacity: 0.26 },
+  white:   { color: 0xffffff, opacity: 0.26 },
+  rainbow: { rainbow: true, opacity: 0.26, speed: 0.8, swing: 0.25 },
+  sweep:   { opacity: 0.26, speed: 1.3, swing: 0.45 },
+  fan:     { fan: true, opacity: 0.24, speed: 0.4, tilt: 0.25 },
+  strobe:  { color: 0xffffff, opacity: 0.26, strobe: 5, speed: 1.6, swing: 0.3 },
 };
 /* 배경조명 이름표: 무대 전체의 밝기(dim 0=밝음 ~ 1=깜깜)와 색감(color/amount) — stage_cues.js 에서 bg: "이름" 으로 불러요 */
 export const BG = {
@@ -61,7 +63,7 @@ async function run(ctx) {
   const qual = () => { const q = ctx.getFxQuality ? ctx.getFxQuality() : "mid"; return q === "high" ? 1 : q === "off" ? 0 : 0.6; };
 
   /* ---------- 조명 ---------- */
-  const FLOOR_BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.22, speed: 0.5, swing: 0.18, strobe: 0, aim: "both", count: 10 };
+  const FLOOR_BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.26, speed: 0.5, swing: 0.18, strobe: 0, aim: "both", count: 14 };
   const applyFloor = (v) => {                                             // 바닥 핀조명 (바닥에서 위쪽/객석쪽)
     if (!ST.lights || !ST.lights.setFloor) return;
     if (v === "off" || v === false) { ST.lights.setFloor({ on: false }); return; }
@@ -210,55 +212,86 @@ async function run(ctx) {
   };
 
 
-  /* ---------- 무대 바닥 불꽃 기둥 (4구역) ---------- */
+  /* ---------- 무대 바닥 불꽃 (콜드 스파크 분수: 바닥에서 가늘게 솟아 부채꼴로 퍼지고, 아래에 하얀 연기가 깔려요) ---------- */
   const fire = (() => {
-    const MAXP = 1400, pos = new Float32Array(MAXP * 3), col = new Float32Array(MAXP * 3), al = new Float32Array(MAXP), sz = new Float32Array(MAXP);
-    const vel = new Float32Array(MAXP * 3), life = new Float32Array(MAXP), age = new Float32Array(MAXP), s0 = new Float32Array(MAXP), ph = new Float32Array(MAXP);
+    const MAXP = 2400, pos = new Float32Array(MAXP * 3), col = new Float32Array(MAXP * 3), al = new Float32Array(MAXP), sz = new Float32Array(MAXP);
+    const vel = new Float32Array(MAXP * 3), life = new Float32Array(MAXP), age = new Float32Array(MAXP), s0 = new Float32Array(MAXP), kind = new Uint8Array(MAXP);
+    const lpos = new Float32Array(MAXP * 6), lcol = new Float32Array(MAXP * 6), lal = new Float32Array(MAXP * 2);
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("fcol", new THREE.BufferAttribute(col, 3));
     geo.setAttribute("alpha", new THREE.BufferAttribute(al, 1)); geo.setAttribute("size", new THREE.BufferAttribute(sz, 1));
+    const lgeo = new THREE.BufferGeometry();                                  // 불티 꼬리(가는 선)
+    lgeo.setAttribute("position", new THREE.BufferAttribute(lpos, 3)); lgeo.setAttribute("fcol", new THREE.BufferAttribute(lcol, 3)); lgeo.setAttribute("alpha", new THREE.BufferAttribute(lal, 1));
     const uni = { uScale: { value: 400 } };
     const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: uni,
       vertexShader: "attribute vec3 fcol; attribute float alpha; attribute float size; uniform float uScale; varying float vA; varying vec3 vC; void main(){ vA = alpha; vC = fcol; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * uScale / -mv.z; gl_Position = projectionMatrix * mv; }",
-      fragmentShader: "varying float vA; varying vec3 vC; void main(){ float d = length(gl_PointCoord - vec2(0.5)); float a = vA * (1.0 - smoothstep(0.12, 0.5, d)); if (a < 0.01) discard; gl_FragColor = vec4(vC, a); }" });
+      fragmentShader: "varying float vA; varying vec3 vC; void main(){ float d = length(gl_PointCoord - vec2(0.5)); float a = vA * (1.0 - smoothstep(0.08, 0.5, d)); if (a < 0.01) discard; gl_FragColor = vec4(vC, a); }" });
+    const lmat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false,
+      vertexShader: "attribute vec3 fcol; attribute float alpha; varying float vA; varying vec3 vC; void main(){ vA = alpha; vC = fcol; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+      fragmentShader: "varying float vA; varying vec3 vC; void main(){ gl_FragColor = vec4(vC, vA); }" });
     const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
+    const lines = new THREE.LineSegments(lgeo, lmat); lines.frustumCulled = false; scene.add(lines);
     const jets = []; let cursor = 0, alive = 0;
-    for (let i = 0; i < MAXP; i++) { pos[i * 3 + 1] = -999; }
-    const spawn = (x, size) => {
+    for (let i = 0; i < MAXP; i++) { pos[i * 3 + 1] = -999; lpos[i * 6 + 1] = lpos[i * 6 + 4] = -999; }
+    const spawn = (x, size, smoke) => {
       const i = cursor; cursor = (cursor + 1) % MAXP;
-      pos[i * 3] = x; pos[i * 3 + 1] = TOP + 0.15; pos[i * 3 + 2] = Z_FRONT - 2.2 + (Math.random() - 0.5) * 1.6;
-      vel[i * 3] = (Math.random() - 0.5) * 3.2; vel[i * 3 + 1] = (8 + Math.random() * 9) * size; vel[i * 3 + 2] = (Math.random() - 0.35) * 1.6;
-      life[i] = 0.55 + Math.random() * 0.75; age[i] = 0; s0[i] = (0.5 + Math.random() * 0.5) * (0.8 + 0.2 * size); ph[i] = Math.random() * 6.28;
+      pos[i * 3] = x + (Math.random() - 0.5) * (smoke ? 1.4 : 0.35); pos[i * 3 + 1] = TOP + 0.2; pos[i * 3 + 2] = Z_FRONT - 2.2 + (Math.random() - 0.5) * (smoke ? 1.0 : 0.3);
+      age[i] = 0; kind[i] = smoke ? 1 : 0;
+      if (smoke) {
+        vel[i * 3] = (Math.random() - 0.5) * 1.6; vel[i * 3 + 1] = 0.8 + Math.random() * 1.6; vel[i * 3 + 2] = (Math.random() - 0.3) * 1.2;
+        life[i] = 1.4 + Math.random() * 1.2; s0[i] = 1.6 + Math.random() * 1.2;
+      } else {
+        const ang = (Math.random() - 0.5) * 0.7, sp = (9 + Math.random() * 9) * size;           // 부채꼴로 퍼져요
+        vel[i * 3] = Math.sin(ang) * sp; vel[i * 3 + 1] = Math.cos(ang) * sp; vel[i * 3 + 2] = (Math.random() - 0.35) * 2.2;
+        life[i] = 0.9 + Math.random() * 0.8; s0[i] = 0.34 + Math.random() * 0.3;
+      }
     };
     const cmd = (v) => {
       const o = v && typeof v === "object" && !Array.isArray(v) ? v : { zones: v };
       const dur = Number(o.dur) > 0 ? Number(o.dur) : 2.5, size = Number(o.size) > 0 ? Number(o.size) : 1, now = performance.now() / 1000;
-      for (const z of zoneList(o.zones)) jets.push({ x: zoneCx(z), w: 1.2, until: now + dur, size, acc: 0 });
+      for (const z of zoneList(o.zones)) for (const dx of [-0.22, 0.22]) jets.push({ x: zoneCx(z) + dx * ZW, until: now + dur, size, acc: 0, sm: 0 });   // 구역마다 분수 2개
     };
+    const tint = new THREE.Color(), WH = new THREE.Color(1, 1, 1);
     const update = (t, dt) => {
       const q = qual(), now = performance.now() / 1000;
       uni.uScale.value = ((renderer && renderer.domElement && renderer.domElement.height) || 800) / 2;
       for (let k = jets.length - 1; k >= 0; k--) {
         const J = jets[k]; if (J.until <= now || !q) { jets.splice(k, 1); continue; }
-        J.acc += 150 * q * J.size * dt;
-        while (J.acc >= 1) { J.acc -= 1; spawn(J.x + (Math.random() - 0.5) * J.w, J.size); }
+        J.acc += 150 * q * J.size * dt; J.sm += 9 * q * dt;
+        while (J.acc >= 1) { J.acc -= 1; spawn(J.x, J.size, false); }
+        while (J.sm >= 1) { J.sm -= 1; spawn(J.x, J.size, true); }
       }
+      let tr = 1, tg = 1, tb = 1;                                              // 배경조명 색이 불꽃에도 물들어요 (사진처럼 붉은 무대에서는 붉은 불꽃)
+      try { const Lg = ST.lights.get && ST.lights.get(); if (Lg && Lg.bgAmt > 0) { tint.setHex(Lg.bgColor == null ? 0xffffff : Lg.bgColor).lerp(WH, 1 - Lg.bgAmt); tr = 0.35 + 0.65 * tint.r; tg = 0.35 + 0.65 * tint.g; tb = 0.35 + 0.65 * tint.b; } } catch (e) {}
       let any = false;
       for (let i = 0; i < MAXP; i++) {
         if (life[i] <= 0) continue;
         age[i] += dt; const u = age[i] / life[i];
-        if (u >= 1) { life[i] = 0; al[i] = 0; pos[i * 3 + 1] = -999; any = true; continue; }
+        if (u >= 1) { life[i] = 0; al[i] = 0; lal[i * 2] = lal[i * 2 + 1] = 0; pos[i * 3 + 1] = -999; lpos[i * 6 + 1] = lpos[i * 6 + 4] = -999; any = true; continue; }
         any = true;
+        const smoke = kind[i] === 1;
         pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
-        vel[i * 3 + 1] -= 16 * dt; vel[i * 3] *= 1 - dt * 0.3;          // 스파크처럼 솟았다가 포물선으로 떨어져요
-        let r = 1, g, b;
-        if (u < 0.3) { const w = u / 0.3; g = 0.97 - 0.15 * w; b = 0.75 - 0.5 * w; }
-        else { const w = (u - 0.3) / 0.7; g = 0.82 - 0.45 * w; b = 0.25 - 0.18 * w; }
+        let r, g, b;
+        if (smoke) {
+          vel[i * 3 + 1] *= 1 - dt * 0.4;
+          r = 0.92; g = 0.92; b = 0.95; al[i] = Math.min(1, u * 6) * (1 - u) * 0.3; sz[i] = s0[i] * (1 + u * 1.8);
+        } else {
+          vel[i * 3 + 1] -= 6 * dt; vel[i * 3] *= 1 - dt * 0.25; vel[i * 3 + 2] *= 1 - dt * 0.25;           // 곧게 솟았다가 살짝 휘어요
+          if (u < 0.35) { const w = u / 0.35; r = 1; g = 0.97 - 0.12 * w; b = 0.82 - 0.37 * w; } else { const w = (u - 0.35) / 0.65; r = 1; g = 0.85 - 0.3 * w; b = 0.45 - 0.3 * w; }
+          al[i] = (u < 0.04 ? u / 0.04 : Math.pow(1 - u, 0.5)); sz[i] = s0[i] * (1 - 0.4 * u);
+        }
+        r *= tr; g *= tg; b *= tb;
         col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
-        al[i] = (u < 0.05 ? u / 0.05 : Math.pow(1 - u, 0.6)) * 0.98;
-        sz[i] = s0[i] * (1 - 0.55 * u);
+        const j6 = i * 6, tl = smoke ? 0 : 0.075;                                                             // 불티 꼬리: 지나온 방향으로 짧은 선
+        lpos[j6] = pos[i * 3]; lpos[j6 + 1] = pos[i * 3 + 1]; lpos[j6 + 2] = pos[i * 3 + 2];
+        lpos[j6 + 3] = pos[i * 3] - vel[i * 3] * tl; lpos[j6 + 4] = pos[i * 3 + 1] - vel[i * 3 + 1] * tl; lpos[j6 + 5] = pos[i * 3 + 2] - vel[i * 3 + 2] * tl;
+        lcol[j6] = lcol[j6 + 3] = r; lcol[j6 + 1] = lcol[j6 + 4] = g; lcol[j6 + 2] = lcol[j6 + 5] = b;
+        lal[i * 2] = smoke ? 0 : al[i] * 0.9; lal[i * 2 + 1] = 0;
       }
-      if (any || alive) { geo.attributes.position.needsUpdate = geo.attributes.fcol.needsUpdate = geo.attributes.alpha.needsUpdate = geo.attributes.size.needsUpdate = true; }
+      if (any || alive) {
+        for (const k of ["position", "fcol", "alpha", "size"]) geo.attributes[k].needsUpdate = true;
+        for (const k of ["position", "fcol", "alpha"]) lgeo.attributes[k].needsUpdate = true;
+      }
       alive = any ? 1 : 0;
     };
     return { cmd, update, stop: () => { jets.length = 0; } };
