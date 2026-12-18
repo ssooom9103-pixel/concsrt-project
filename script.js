@@ -314,13 +314,13 @@ const hostFresh = () => hostSync && hostSync.at >= ignoreSyncBefore && serverNow
 function expectedPos() {
   const dur = Math.max(yt.getDuration(), knownDur());
   if (!dur || (dur < 45 && curNow && curNow.qk && !segB()) || (segB() > 0 && dur < segB() - 1)) return null;                     /* 아직 곡 길이를 모르거나 광고 중이면 위치를 정하지 않아요 */
-  const hostOk = hostFresh() && hostSync.at >= videoStart;                      /* 곡이 바뀌기 전의 기준 위치는 쓰지 않아요 */
-  const sec = hostOk ? hostSync.pos + (serverNow() - hostSync.at) / 1000 : segA() + (serverNow() - videoStart) / 1000;
+  /* 위치는 항상 서버 시계 기준이에요 (기준자 위치를 따르면, 기준자가 광고를 보거나 멈췄을 때 모두가 같이 처음으로 끌려가요) */
+  const sec = segA() + (serverNow() - videoStart) / 1000;
   if (curNow && curNow.qk) { const top = segB() > 0 ? Math.min(segB(), dur) : dur; return Math.max(segA(), Math.min(sec, top - 0.3)); }      /* 예약 곡은 반복하지 않아요 */
   return ((sec % dur) + dur) % dur;
 }
 function publishSync() {
-  if (!isHost || !inGame || !ytReady || videoOff) return;
+  if (!isHost || !inGame || !ytReady || videoOff || adNow()) return;
   try {
     const pos = yt.getPlayerState() === 1 ? yt.getCurrentTime() : null;
     if (pos == null) return;
