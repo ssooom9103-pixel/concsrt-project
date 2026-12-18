@@ -122,37 +122,45 @@ async function run(ctx) {
   /* ---------- 불꽃놀이 (무대 위쪽과 양옆 하늘에서 터져요) ---------- */
   const shows = [];
   const pending = [];                       // [시각, 함수]
-  const FW_RANDOM = [0xff9bb5, 0xffd36e, 0x9ad0ff, 0xc9a7ff, 0xa8f0c0];
-  const spot = () => {
-    const r = Math.random();
-    if (r < 0.4) return [(Math.random() - 0.5) * 36, 38 + Math.random() * 14, Z_BACK - 4 - Math.random() * 10];             // 무대 위쪽
-    const sx = r < 0.7 ? -1 : 1;
-    return [sx * (30 + Math.random() * 22), 14 + Math.random() * 24, Z_BACK - 4 - Math.random() * 14];                       // 무대 옆쪽
+  const FW_RANDOM = [0xff5f8f, 0xffb21f, 0x3fa8ff, 0xa66bff, 0x3fd68a];
+  const spot = (where) => {
+    const list = (Array.isArray(where) ? where : where ? [where] : []).filter((w) => w === "left" || w === "right" || w === "top");
+    const w = list.length ? list[(Math.random() * list.length) | 0] : ["left", "right", "top"][(Math.random() * 3) | 0];
+    if (w === "top") return [(Math.random() - 0.5) * 36, 38 + Math.random() * 16, Z_BACK - 4 - Math.random() * 10];             // 무대 위쪽
+    const sx = w === "left" ? -1 : 1;
+    return [sx * (30 + Math.random() * 22), 14 + Math.random() * 26, Z_BACK - 4 - Math.random() * 14];                         // 무대 옆쪽
   };
   const pick = (color) => Array.isArray(color) ? color[(Math.random() * color.length) | 0] : (color == null || color === "random" ? FW_RANDOM[(Math.random() * FW_RANDOM.length) | 0] : color);
-  const boom = (color) => {
+  const dotTex = (() => {                                   // 동그랗고 부드러운 점 (네모 대신)
+    const c = document.createElement("canvas"); c.width = c.height = 64;
+    const g = c.getContext("2d"), rg = g.createRadialGradient(32, 32, 0, 32, 32, 32);
+    rg.addColorStop(0, "rgba(255,255,255,1)"); rg.addColorStop(0.45, "rgba(255,255,255,.9)"); rg.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = rg; g.fillRect(0, 0, 64, 64);
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  })();
+  const boom = (color, where) => {
     const q = qual(); if (!q) return;
-    const N = Math.round(110 * q), [cx, cy, cz] = spot();
+    const N = Math.round(240 * q), [cx, cy, cz] = spot(where);
     const pos = new Float32Array(N * 3), col = new Float32Array(N * 3), vel = [];
     const base = new THREE.Color(pick(color));
     for (let i = 0; i < N; i++) {
-      const th = Math.random() * 6.28, ph = Math.acos(2 * Math.random() - 1), sp = 8 + Math.random() * 6;
+      const th = Math.random() * 6.28, ph = Math.acos(2 * Math.random() - 1), sp = 7 + Math.random() * 7;
       vel.push([Math.sin(ph) * Math.cos(th) * sp, Math.cos(ph) * sp, Math.sin(ph) * Math.sin(th) * sp]);
       pos[i * 3] = cx; pos[i * 3 + 1] = cy; pos[i * 3 + 2] = cz;
       col[i * 3] = base.r; col[i * 3 + 1] = base.g; col[i * 3 + 2] = base.b;
     }
     const geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("color", new THREE.BufferAttribute(col, 3));
-    const mt = new THREE.PointsMaterial({ size: 1.3, vertexColors: true, transparent: true, opacity: 1, depthWrite: false, blending: THREE.AdditiveBlending });
+    const mt = new THREE.PointsMaterial({ size: 0.85, map: dotTex, vertexColors: true, transparent: true, opacity: 1, depthWrite: false });   // 색이 그대로 보이게 일반 블렌딩
     const pts = new THREE.Points(geo, mt); pts.frustumCulled = false; scene.add(pts);
     shows.push({ pts, geo, mt, pos, vel, N, age: 0 });
   };
-  /* 1, 3 (발 수) / "finale" / { n: 3, color: 0xff9bb5 } / { n: 5, color: [0xff9bb5, 0xffd36e] } */
+  /* 1, 3 (발 수) / "finale" / { n: 3, color: 0xff9bb5, where: ["left", "top"] } — color·where 는 여러 개를 배열로 적으면 그중 랜덤 */
   const fireworks = (v) => {
     const fin = v === "finale" || (v && v.finale);
-    const n = fin ? 10 : typeof v === "number" ? v : (v && v.n) || 3, color = v && typeof v === "object" ? v.color : undefined;
+    const n = fin ? 10 : typeof v === "number" ? v : (v && v.n) || 3, color = v && typeof v === "object" ? v.color : undefined, where = v && typeof v === "object" ? v.where : undefined;
     const now = performance.now();
-    for (let i = 0; i < n; i++) pending.push([now + i * (fin ? 160 : 320), () => boom(color)]);
+    for (let i = 0; i < n; i++) pending.push([now + i * (fin ? 160 : 320), () => boom(color, where)]);
   };
 
   /* ---------- 연출표 실행 ---------- */
@@ -251,22 +259,43 @@ async function run(ctx) {
       }
       panel.appendChild(w);
     };
+    /* 하늘 시간 바꿔 보기 (나한테만 적용돼요, 확인용) */
+    panel.appendChild(mk("div", "margin:6px 0 3px;opacity:.7;", "하늘 시간 바꿔 보기 (나한테만 보여요)"));
+    const sw = mk("div", "display:flex;flex-wrap:wrap;gap:5px;");
+    for (const [label, h] of [["실제 시간", null], ["새벽 5시", 5.2], ["낮 12시", 12], ["저녁 6시", 18.3], ["밤 10시", 22], ["한밤 1시", 1]]) {
+      const b = mk("button", "border:0;border-radius:10px;padding:6px 9px;background:#2f4a5a;color:#fff;font:600 12px sans-serif;", label); b.type = "button";
+      b.addEventListener("click", () => { if (ST.sky) ST.sky.setHour(h); }); sw.appendChild(b);
+    }
+    panel.appendChild(sw);
     row("조명", Object.keys(PRESETS).map((k) => [k, { lights: k }]));
     row("콘페티", [["터뜨리기", { confetti: "burst" }], ["크게", { confetti: 2 }], ["비 시작", { confetti: "rain" }], ["멈춤", { confetti: "stop" }]]);
     row("🌸 벚꽃잎", [["터뜨리기", { petals: "burst" }], ["크게", { petals: 2 }], ["비 시작", { petals: "rain" }], ["멈춤", { petals: "stop" }]]);
-    /* 불꽃놀이: 색을 먼저 고르고 발 수를 눌러요 */
-    let fwColor = null;
-    const FWC = [["랜덤", null, "linear-gradient(90deg,#ff9bb5,#ffd36e,#9ad0ff,#a8f0c0)"], ["분홍", 0xff9bb5, "#ff9bb5"], ["금색", 0xffd36e, "#ffd36e"], ["하늘", 0x9ad0ff, "#9ad0ff"],
-      ["보라", 0xc9a7ff, "#c9a7ff"], ["초록", 0xa8f0c0, "#a8f0c0"], ["빨강", 0xff6b6b, "#ff6b6b"], ["흰색", 0xffffff, "#ffffff"]];
-    panel.appendChild(mk("div", "margin:6px 0 3px;opacity:.7;", "불꽃놀이 색 (고른 뒤 아래 발 수를 눌러요)"));
-    const cw = mk("div", "display:flex;flex-wrap:wrap;gap:5px;");
-    const chips = FWC.map(([label, val, bg]) => {
-      const b = mk("button", `border:2px solid transparent;border-radius:10px;padding:5px 8px;background:${bg};color:#222;font:700 11px sans-serif;`, label); b.type = "button";
-      b.addEventListener("click", () => { fwColor = val; chips.forEach((x) => (x.style.borderColor = "transparent")); b.style.borderColor = "#fff"; });
-      cw.appendChild(b); return b;
-    });
-    chips[0].style.borderColor = "#fff"; panel.appendChild(cw);
-    const fwCue = (n) => () => (fwColor == null ? { fireworks: n } : { fireworks: { n: typeof n === "number" ? n : 10, color: fwColor, ...(n === "finale" ? { finale: true } : {}) } });
+    /* 불꽃놀이: 색과 위치를 (여러 개도 가능) 먼저 고르고 발 수를 눌러요. 아무것도 안 고르면 랜덤이에요 */
+    const FWC = [["분홍", 0xff7fa8, "#ff7fa8"], ["금색", 0xffc233, "#ffc233"], ["하늘", 0x4db2ff, "#4db2ff"], ["보라", 0xb07bff, "#b07bff"],
+      ["초록", 0x4fdc95, "#4fdc95"], ["빨강", 0xff4d4d, "#ff4d4d"], ["흰색", 0xffffff, "#ffffff"]];
+    const FWP = [["왼쪽", "left"], ["위", "top"], ["오른쪽", "right"]];
+    const selC = new Set(), selP = new Set();
+    const chipRow = (title, items, sel, styleOf) => {
+      panel.appendChild(mk("div", "margin:6px 0 3px;opacity:.7;", title));
+      const w = mk("div", "display:flex;flex-wrap:wrap;gap:5px;");
+      for (const [label, val, bg] of items) {
+        const b = mk("button", styleOf(bg, false), label); b.type = "button";
+        b.addEventListener("click", () => { if (sel.has(val)) sel.delete(val); else sel.add(val); b.style.cssText = styleOf(bg, sel.has(val)); });
+        w.appendChild(b);
+      }
+      const clr = mk("button", "border:0;border-radius:10px;padding:5px 8px;background:#555;color:#fff;font:700 11px sans-serif;", "랜덤(해제)"); clr.type = "button";
+      clr.addEventListener("click", () => { sel.clear(); Array.from(w.children).forEach((x, i) => { if (items[i]) x.style.cssText = styleOf(items[i][2], false); }); });
+      w.appendChild(clr); panel.appendChild(w);
+    };
+    chipRow("불꽃 색 (여러 개 선택 가능)", FWC, selC, (bg, on) => `border:2px solid ${on ? "#fff" : "transparent"};border-radius:10px;padding:5px 8px;background:${bg};color:#222;font:700 11px sans-serif;${on ? "box-shadow:0 0 0 2px #4d96ff;" : ""}`);
+    chipRow("불꽃 위치 (여러 개 선택 가능)", FWP.map(([l, v]) => [l, v, "#3b3355"]), selP, (bg, on) => `border:2px solid ${on ? "#fff" : "transparent"};border-radius:10px;padding:5px 10px;background:${on ? "#4d96ff" : bg};color:#fff;font:700 11px sans-serif;`);
+    const fwCue = (n) => () => {
+      const o = {};
+      if (n !== "finale") o.n = n; else { o.n = 10; o.finale = true; }
+      if (selC.size) o.color = selC.size === 1 ? [...selC][0] : [...selC];
+      if (selP.size) o.where = selP.size === 1 ? [...selP][0] : [...selP];
+      return { fireworks: Object.keys(o).length === 1 && o.n === n && typeof n === "number" ? n : o };
+    };
     row("불꽃 발 수", [["1발", fwCue(1)], ["3발", fwCue(3)], ["5발", fwCue(5)], ["마무리", fwCue("finale")]]);
     panel.appendChild(out); panel.appendChild(cp); panel.appendChild(clr);
     panel.appendChild(mk("div", "opacity:.6;line-height:1.5;margin-top:4px;", "기록을 켜고 영상을 보면서 버튼을 누르면 시간이 같이 적혀요. 복사해서 stage_cues.js 에 붙여 넣으세요."));
