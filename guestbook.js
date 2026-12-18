@@ -17,7 +17,7 @@ const MAX_LEN = 100;
 const MAX_SAVES = 6;                       /* 하루 저장 가능 횟수 (처음 쓰기 1 + 수정 5) */
 const TTL = 30 * 24 * 3600 * 1000;         /* 30일 */
 const KST = 9 * 3600 * 1000;
-const BOARD = { x: -14, z: 102, w: 5.6, h: 3.2 };   /* 방명록 판 위치: 스폰 옆으로 14m, 공연장에서 더 먼 쪽. 판 앞면은 +x(스폰 쪽 길)를 봐요 → 공연장 쪽에서는 옆면만 보여서 시야를 안 가려요 */
+const BOARD = { x: -14, z: 90, w: 5.6, h: 3.2 };   /* 방명록 판 위치: 스폰 옆으로 14m, 공연장에서 더 먼 쪽. 판 앞면은 +x(스폰 쪽 길)를 봐요 → 공연장 쪽에서는 옆면만 보여서 시야를 안 가려요 */
 
 export function init(ctx) {
   const { THREE, scene, db, ROOM, EXT, PH, toast } = ctx;
@@ -206,7 +206,7 @@ export function init(ctx) {
     let busy = false;
     bSave.addEventListener("click", async () => {
       if (busy) return;
-      const text = ta.value.replace(/[\u0000-\u0009\u000b-\u001f\u007f​-‏‪-‮⁠-⁤ ]/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
+      const text = ta.value.replace(/[\u0000-\u0009\u000b-\u001f\u007f​-‏‪-‮⁠-⁤﻿]/g, "").replace(/[ \t]+/g, " ").replace(/\n{3,}/g, "\n\n").trim();
       if (!text) { toast("내용을 적어 주세요"); return; }
       if (Array.from(text).length > MAX_LEN) { toast(`${MAX_LEN}자 이내로 적어 주세요`); return; }
       if (BAD(text)) { toast("사용할 수 없는 표현이나 링크가 들어 있어요"); return; }
