@@ -30,9 +30,9 @@ const WALK_SPEED = 0.10, RUN_SPEED = 0.20;   /* 1프레임(60fps)당 m */
 /* ============ 2. 공연장 치수 (1칸 = 1m) ============ */
 /* 루시 아일랜드: 잔디 섬 위의 야외 무대. 무대/화면 크기는 예전 그대로예요. 땅 높이는 0m */
 const FLOOR_Y = 0;
-const R_WALL = 62, WALL_H = 3;                                   /* R_WALL = 공연장 울타리 반지름, WALL_H = 울타리 높이 */
-const GATE = 0.1, STEP_UP = 0.6, R_MAX = 140;
-const MAIN = { cx: 0, cz: -30, hw: 21, hd: 6, top: FLOOR_Y + 1.6 };      /* 메인 무대 42m x 12m, 높이 1.6m */
+const R_WALL = 50, WALL_H = 3;                                   /* R_WALL = 공연장 울타리 반지름, WALL_H = 울타리 높이 */
+const GATE = 0.13, STEP_UP = 0.6, R_MAX = 120;
+const MAIN = { cx: 0, cz: -20, hw: 21, hd: 6, top: FLOOR_Y + 1.6 };      /* 메인 무대 42m x 12m, 높이 1.6m */
 const RUNWAY = { cx: 0, cz: -8, hw: 3.5, hd: 16, top: FLOOR_Y + 1.5 };   /* 돌출무대(런웨이) 7m x 32m */
 const TBAR = { cx: 0, cz: 11.5, hw: 12, hd: 3.5, top: FLOOR_Y + 1.5 };   /* 끝 무대(T) 24m x 7m */
 const PLATFORMS = [MAIN];                                    /* 돌출무대(런웨이/십자)는 뺐어요. 다시 넣으려면 [MAIN, RUNWAY, TBAR] */
@@ -508,12 +508,11 @@ const EXT = { blockers: [], actions: [], onView: {}, onAdmin: [] };
 /* ============ 8. 충돌 / 높이 ============ */
 /* ---- 티켓 부스 / 게이트 위치 (충돌 계산에도 같이 씀) ---- */
 const BOOTHS = [                                   /* 두 부스가 나란히 붙어 있고, 출입구가 향하는 방향(+z)을 봄 */
-  { x: 24, z: 82, rot: 0, type: "standing", name: "스탠딩 티켓 부스", color: 0x5aa9ff },
-  { x: 28.4, z: 82, rot: 0, type: "seat", name: "지정석 티켓 부스", color: 0xffb84d },
+  { x: 22, z: 70, rot: 0, type: "ticket", name: "티켓 부스", color: 0x5aa9ff },
 ];
-const DOOR_Z = 62.9, DOOR_HW = 6.4;                                  /* 출입구 문 위치, 반 폭 */
-const MACHINES = [{ x: -3.5, z: 66.5 }, { x: 3.5, z: 66.5 }];        /* 티켓 확인기 */
-const GUARDS = [{ x: -7.5, z: 65.5 }, { x: 7.5, z: 65.5 }];          /* 경비 */
+const DOOR_Z = R_WALL + 0.9, DOOR_HW = 6.4;                                  /* 출입구 문 위치, 반 폭 */
+const MACHINES = [{ x: -3.5, z: DOOR_Z + 3.6 }, { x: 3.5, z: DOOR_Z + 3.6 }];        /* 티켓 확인기 */
+const GUARDS = [{ x: -7.5, z: DOOR_Z + 2.6 }, { x: 7.5, z: DOOR_Z + 2.6 }];          /* 경비 */
 let gatePass = false, passType = null, gateEntered = false;      /* gateEntered: 티켓 확인 후 실제로 안에 들어갔는지 */
 function inRotBox(x, z, b, hx, hz) {
   const dx = x - b.x, dz = z - b.z, c = Math.cos(b.rot), s = Math.sin(b.rot);
@@ -533,7 +532,7 @@ function blocked(x, z) {
   if (Math.abs(r - R_WALL - 0.2) < 0.7 && Math.abs(th) >= GATE) return true;
   if (inPlatform(x, z, 0.8)) return true;
   for (const f of EXT.blockers) { try { if (f(x, z)) return true; } catch (e) {} }
-  if (z < -36 && Math.abs(x) < 30) return true;
+  if (z < MAIN.cz - MAIN.hd && Math.abs(x) < 36) return true;
   /* 출입구 문 (티켓 확인 전에는 닫힘) */
   if (!gatePass && Math.abs(x) < DOOR_HW + 0.2 && z > DOOR_Z - 0.6 && z < DOOR_Z + 0.6) return true;
   /* 티켓 부스, 확인기, 경비 */
@@ -745,7 +744,7 @@ function openColorPicker(title, start, onLive, previewEl) {
 }
 
 /* ============ 9. 플레이어 상태 / 입력 ============ */
-const me = { x: 0, y: 0, z: 100, vy: 0, ry: 0, speed: 0, onGround: true };
+const me = { x: 0, y: 0, z: 88, vy: 0, ry: 0, speed: 0, onGround: true };
 let yaw = 0, pitch = 0, firstPerson = false, running = false;
 let myName = "", myEm = "", myEt = 0;
 const JUMP_POWER = 0.15, GRAV = 0.01;
@@ -1265,8 +1264,8 @@ function renderMe() {
   if (document.activeElement !== ME.nick) ME.nick.value = myName || "";
   if (document.activeElement !== ME.stIn) ME.stIn.value = myStatus;
   const t = loadTickets()[todayKey()] || {};
-  const list = [t.standing && "스탠딩", t.seat && "지정석"].filter(Boolean);
-  ME.tk.textContent = list.length ? list.join(" · ") : "없음";
+  const has = TK_TYPES.some((k) => t[k]);
+  ME.tk.textContent = has ? "있음" : "없음";
   for (const k of Object.keys(ME.fx)) {
     const on = k === fxQuality;
     ME.fx[k].style.background = on ? "#4d96ff" : "#eef1f6";
@@ -1392,18 +1391,19 @@ ready.then(() => {
 
 /* ============ 10.8 티켓 부스 / 출입구 문 / 티켓 확인 ============ */
 const TK_KEY = "tickets_v1";
-const TYPE_NAME = { standing: "스탠딩", seat: "지정석" };
+const TYPE_NAME = { ticket: "티켓", standing: "티켓", seat: "티켓" };   /* 티켓은 한 종류예요 (예전 standing/seat 는 같은 티켓으로 보여줘요) */
+const TK_TYPES = ["ticket", "standing", "seat"];
 const todayKey = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().slice(0, 10);
 function loadTickets() { try { return JSON.parse(localStorage.getItem(TK_KEY) || "{}") || {}; } catch (e) { return {}; } }
 function saveTickets(o) { try { localStorage.setItem(TK_KEY, JSON.stringify(o)); } catch (e) {} }
 function giveTicket(type) {
   const all = loadTickets(), d = todayKey();
   all[d] = all[d] || {};
-  if (all[d][type]) { toast(`오늘 ${TYPE_NAME[type]} 티켓은 이미 받았어요`); return; }
+  if (all[d][type]) { toast("오늘 티켓은 이미 받았어요"); return; }
   const code = Math.random().toString(36).slice(2, 6).toUpperCase().padEnd(4, "0");
-  all[d][type] = { no: (type === "standing" ? "S-" : "R-") + d.slice(5).replace("-", "") + "-" + code, name: myName || "관객" };   /* 번호: 종류-월일-랜덤4자리 */
+  all[d][type] = { no: "T-" + d.slice(5).replace("-", "") + "-" + code, name: myName || "관객" };   /* 번호: 종류-월일-랜덤4자리 */
   saveTickets(all);
-  toast(`🎫 ${TYPE_NAME[type]} 티켓을 받았어요 (${d})`);
+  toast(`🎫 티켓을 받았어요 (${d})`);
 }
 const TK_FRONT_IMG = "./ticket_front.png";                      /* 티켓 앞면 그림 (GitHub에 이 이름으로 올리면 자동 적용) */
 const WEEKDAY = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
@@ -1425,10 +1425,9 @@ function ticketCard(d, type, t, isToday, W = 230) {
   back.appendChild(mk("div", "height:15%;background:#2a1c2c;color:#fff;display:flex;align-items:center;justify-content:center;font:600 21px serif;letter-spacing:2px;", "TICKET"));
   const info = mk("div", "padding:16px 18px 0;color:#111;");
   const wd = WEEKDAY[new Date(d + "T00:00:00Z").getUTCDay()];
-  info.appendChild(mk("div", "font:700 15px sans-serif;line-height:1.5;", TYPE_NAME[type]));
   info.appendChild(mk("div", "font:700 15px sans-serif;line-height:1.5;", `${d} [${wd}]`));
-  info.appendChild(mk("div", "font:700 15px sans-serif;line-height:1.5;", "KSPO DOME"));
-  info.appendChild(mk("div", "font:700 13px sans-serif;line-height:1.3;", "(올림픽체조경기장)"));
+  info.appendChild(mk("div", "font:700 15px sans-serif;line-height:1.5;", "LUCY ISLAND"));
+  info.appendChild(mk("div", "font:700 13px sans-serif;line-height:1.3;", "(루시 아일랜드 스테이지)"));
   info.appendChild(mk("div", "font:800 22px sans-serif;line-height:1.3;margin-top:12px;word-break:break-all;", t.name || "관객"));
   back.appendChild(info);
   back.appendChild(mk("div", "position:absolute;left:18px;right:18px;top:62%;height:1px;background:#222;"));
@@ -1456,7 +1455,7 @@ function renderTickets() {
   tkOpen = null;
   /* 목록: 간단히 한 줄씩 (종류 필터 + 날짜 정렬) */
   const items = [];
-  for (const d of Object.keys(all)) for (const type of ["standing", "seat"]) {
+  for (const d of Object.keys(all)) for (const type of TK_TYPES) {
     if (all[d][type]) items.push({ d, type, t: all[d][type] });
   }
   const total = items.length;
@@ -1466,8 +1465,6 @@ function renderTickets() {
       const b = mk("button", `border:0;border-radius:14px;padding:6px 11px;font:700 12px sans-serif;background:${on ? "#4d96ff" : "#e6e9f0"};color:${on ? "#fff" : "#556"};`, label);
       b.type = "button"; b.addEventListener("click", fn); return b;
     };
-    for (const [k, label] of [["all", "전체"], ["standing", "스탠딩"], ["seat", "지정석"]])
-      bar.appendChild(chip(label, tkFilter === k, () => { tkFilter = k; renderTickets(); }));
     bar.appendChild(mk("div", "flex:1;"));
     bar.appendChild(chip(tkSort === "new" ? "최신순 ↓" : "오래된순 ↑", false, () => { tkSort = tkSort === "new" ? "old" : "new"; renderTickets(); }));
     PH.tlist.appendChild(bar);
@@ -1479,9 +1476,9 @@ function renderTickets() {
   });
   for (const { d, type, t } of shown) {
     const row = mk("div", `display:flex;align-items:center;background:#fff;border-radius:14px;margin:8px 0;overflow:hidden;box-shadow:0 1px 4px rgba(0,0,0,.15);cursor:pointer;${d === today ? "" : "opacity:.65;"}`);
-    row.appendChild(mk("div", `align-self:stretch;width:10px;background:${type === "standing" ? "#4d96ff" : "#ffb84d"};`));
+    row.appendChild(mk("div", `align-self:stretch;width:10px;background:#4d96ff;`));
     const body = mk("div", "padding:10px 12px;flex:1;min-width:0;");
-    body.appendChild(mk("div", "font:700 15px sans-serif;color:#222;", TYPE_NAME[type] + " 티켓"));
+    body.appendChild(mk("div", "font:700 15px sans-serif;color:#222;", "입장 티켓"));
     body.appendChild(mk("div", "font:12px sans-serif;color:#667;margin-top:3px;", `${d}${d === today ? "  ·  오늘" : ""}`));
     body.appendChild(mk("div", "font:600 12px monospace;color:#99a;margin-top:2px;", "No. " + t.no));
     row.appendChild(body);
@@ -1490,7 +1487,7 @@ function renderTickets() {
     PH.tlist.appendChild(row);
   }
   if (!total) PH.tlist.appendChild(mk("div", "font:13px sans-serif;color:#889;text-align:center;padding:30px 10px;", "받은 티켓이 없어요. 티켓 부스에서 받아 보세요."));
-  else if (!shown.length) PH.tlist.appendChild(mk("div", "font:13px sans-serif;color:#889;text-align:center;padding:30px 10px;", `${TYPE_NAME[tkFilter]} 티켓이 없어요.`));
+  else if (!shown.length) PH.tlist.appendChild(mk("div", "font:13px sans-serif;color:#889;text-align:center;padding:30px 10px;", "티켓이 없어요."));
 }
 /* ---- 티켓 확인 창: 큰 확인기에 카드를 끌어다 대면 초록불 ---- */
 let tkCheckBusy = false;
@@ -1508,7 +1505,7 @@ function readerSVG() {
 function openTicketCheck() {
   if (tkCheckBusy) return;
   const t = loadTickets()[todayKey()] || {};
-  const types = ["standing", "seat"].filter((k) => t[k]);
+  const types = TK_TYPES.filter((k) => t[k]);
   if (!types.length) { toast("오늘 사용할 티켓이 없어요. 티켓 부스에서 받아 주세요"); return; }
   tkCheckBusy = true;
   let cur = types[0];
@@ -1582,7 +1579,7 @@ function openTicketCheck() {
   /* 티켓이 두 개면 종류 고르기 */
   const drawTabs = () => {
     tabs.textContent = "";
-    if (types.length < 2) return;
+    return;                                                   /* 티켓은 한 종류라 고를 필요 없어요 */
     for (const k of types) {
       const on = k === cur;
       const b = mk("button", `border:0;border-radius:14px;padding:6px 14px;font:700 12px sans-serif;background:${on ? "#4d96ff" : "#e6e9f0"};color:${on ? "#fff" : "#556"};`, TYPE_NAME[k] + " 티켓");
@@ -1694,7 +1691,7 @@ setInterval(() => {
     for (const b of BOOTHS) {
       const fx = b.x + Math.sin(b.rot) * 3.2, fz = b.z + Math.cos(b.rot) * 3.2;
       const dd = Math.hypot(me.x - fx, me.z - fz);
-      if (dd < best) { best = dd; label = `🎫 ${TYPE_NAME[b.type]} 티켓 받기`; fn = () => giveTicket(b.type); }
+      if (dd < best) { best = dd; label = "🎫 티켓 받기"; fn = () => giveTicket(b.type); }
     }
     if (!fn && !gatePass) {
       for (const m of MACHINES) if (Math.hypot(me.x - m.x, me.z - m.z) < 3.5) { label = "🎫 티켓 확인"; fn = checkTicket; }
@@ -1737,7 +1734,7 @@ $("enterBtn").addEventListener("click", async () => {
     if (pb) { toast(pb); return; }
     myName = nm;
     saveCust();
-    Object.assign(me, { x: (Math.random() - 0.5) * 8, y: 0, z: 100, vy: 0, ry: Math.PI, speed: 0, onGround: true });
+    Object.assign(me, { x: (Math.random() - 0.5) * 8, y: 0, z: 88, vy: 0, ry: Math.PI, speed: 0, onGround: true });
     yaw = 0; pitch = 0; myEm = ""; myEt = 0;
     if (avatar.g) scene.remove(avatar.g);
     avatar.g = makeAvatar("", avatarOpts());
