@@ -101,14 +101,16 @@ export function buildExterior(THREE, scene, P) {
 
   /* ---------- 하늘 (접속한 기기의 시계에 맞춰 새벽/낮/노을/밤으로 바뀌어요 — 배경만 바뀌고 공연장은 늘 밝아요) ---------- */
   const bgMats = []; let seaMat = null, cloudMat = null, skyTex = null, skyCtx = null, skyHour = null, hourOverride = null;
+  const ambMats = [], amb = (m) => { ambMats.push(m); return m; };      // 밤에 살짝 어두워지는 땅/나무 재질
+  let starMat = null, starPts = null, starLevel = 0;
   const bgMat = (color) => { const m = basic({ color }); bgMats.push({ m, base: new THREE.Color(color) }); return m; };
   const rgb = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
   const K = (h, top, mid, hor, cloud, star, dark) => ({ h, top: rgb(top), mid: rgb(mid), hor: rgb(hor), cloud: rgb(cloud), star, dark });
   const SKYK = [                                            // 시간대별 하늘 색 (시, 위쪽, 가운데, 지평선, 구름, 별, 어두움)
-    K(0, "#1f2b5e", "#33447f", "#5666a6", "#8fa0d0", 1, 1),   K(5, "#3a4c8f", "#9a7fb8", "#ffb59a", "#ffc4b8", 0.4, 0.5),
+    K(0, "#03061a", "#090f2e", "#141d46", "#363f6a", 1, 1),   K(5, "#1a2460", "#755ea0", "#ffa890", "#e8a8a8", 0.4, 0.5),
     K(7, "#5aa4ec", "#a7d6f7", "#ffe9cf", "#ffffff", 0, 0.1), K(12, "#4f9be6", "#8fcdf5", "#e8f2f8", "#ffffff", 0, 0),
     K(17, "#5aa0e0", "#b7d6ee", "#ffe3b8", "#fff6ea", 0, 0),  K(19, "#4a5ea8", "#e49a8a", "#ffc07a", "#ffb08a", 0.15, 0.3),
-    K(21, "#2a3672", "#4f5494", "#a96e8e", "#a58fc0", 0.8, 0.8), K(24, "#1f2b5e", "#33447f", "#5666a6", "#8fa0d0", 1, 1),
+    K(21, "#070c26", "#151a46", "#3a3160", "#454a80", 0.85, 0.85), K(24, "#03061a", "#090f2e", "#141d46", "#363f6a", 1, 1),
   ];
   const keyAt = (hr) => {
     let i = 0; while (i < SKYK.length - 2 && hr >= SKYK[i + 1].h) i++;
@@ -124,10 +126,6 @@ export function buildExterior(THREE, scene, P) {
     gr.addColorStop(0, css(k.top)); gr.addColorStop(0.55, css(k.mid)); gr.addColorStop(1, css(k.hor));
     g.fillStyle = gr; g.fillRect(0, 0, w, hz);
     g.fillStyle = css(k.hor); g.fillRect(0, hz, w, hz);
-    if (k.star > 0.02) for (let i = 0; i < 160; i++) {
-      const x = rr() * w, y = rr() * hz * 0.9, r = 0.6 + rr() * 1.1, a = k.star * (0.4 + rr() * 0.6);
-      g.fillStyle = `rgba(255,255,240,${a})`; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill();
-    }
     const body = (x, y, rad, c0, c1) => {                           // 해/달 (빛 번짐 + 동그라미)
       const gl = g.createRadialGradient(x, y, 0, x, y, rad * 6);
       gl.addColorStop(0, c0); gl.addColorStop(0.25, c1); gl.addColorStop(1, "rgba(255,230,180,0)");
@@ -151,21 +149,26 @@ export function buildExterior(THREE, scene, P) {
       for (let i = 0; i < rb.length; i++) { g.strokeStyle = rb[i]; g.globalAlpha = rbA; g.lineWidth = 6; g.beginPath(); g.arc(w * 0.64, hz + 10, 125 - i * 5, Math.PI, 0); g.stroke(); }
       g.globalAlpha = 1;
     }
-    for (let i = 0; i < 22; i++) {                                    // 구름
+    for (let i = 0; i < 22; i++) {                                    // 구름 (그림 끝에서 잘리지 않게 양쪽 끝을 이어서 그려요)
       const x = rr() * w, y = hz * (0.25 + rr() * 0.55), r = 20 + rr() * 30;
       for (let n = 0; n < 5; n++) {
-        const cx = x + n * r * 0.55, cr = r * (0.7 + rr() * 0.5);
-        const rg = g.createRadialGradient(cx, y, 0, cx, y, cr);
-        rg.addColorStop(0, css(k.cloud, 0.92)); rg.addColorStop(0.6, css(k.cloud, 0.7)); rg.addColorStop(1, css(k.cloud, 0));
-        g.fillStyle = rg; g.beginPath(); g.ellipse(cx, y, cr, cr * 0.55, 0, 0, Math.PI * 2); g.fill();
+        const cr = r * (0.7 + rr() * 0.5);
+        for (const off of [0, -w]) {
+          const cx = x + n * r * 0.55 + off;
+          const rg = g.createRadialGradient(cx, y, 0, cx, y, cr);
+          rg.addColorStop(0, css(k.cloud, 0.92)); rg.addColorStop(0.6, css(k.cloud, 0.7)); rg.addColorStop(1, css(k.cloud, 0));
+          g.fillStyle = rg; g.beginPath(); g.ellipse(cx, y, cr, cr * 0.55, 0, 0, Math.PI * 2); g.fill();
+        }
       }
     }
     skyTex.needsUpdate = true;
+    starLevel = k.star; if (starPts) starPts.visible = k.star > 0.02;
+    for (const m of ambMats) m.color.setRGB(1 - 0.3 * k.dark, 1 - 0.27 * k.dark, 1 - 0.1 * k.dark);
     // 바다·먼 섬·떠다니는 구름 색 맞추기 (공연장은 그대로)
-    if (seaMat) seaMat.color.setRGB(1 - 0.38 * k.dark, 1 - 0.32 * k.dark, 1 - 0.1 * k.dark);
+    if (seaMat) seaMat.color.setRGB(1 - 0.7 * k.dark, 1 - 0.64 * k.dark, 1 - 0.4 * k.dark);
     if (cloudMat) cloudMat.color.setRGB(k.cloud[0] / 255, k.cloud[1] / 255, k.cloud[2] / 255);
     for (const { m, base } of bgMats) {
-      m.color.copy(base).multiplyScalar(1 - 0.42 * k.dark); m.color.b = Math.min(1, m.color.b * (1 + 0.25 * k.dark));
+      m.color.copy(base).multiplyScalar(1 - 0.6 * k.dark); m.color.b = Math.min(1, m.color.b * (1 + 0.25 * k.dark));
     }
   };
   const skyUpdate = (force) => {
@@ -180,6 +183,23 @@ export function buildExterior(THREE, scene, P) {
     const sky = new THREE.Mesh(new THREE.SphereGeometry(450, 48, 24),
       basic({ map: skyTex, side: THREE.BackSide, depthWrite: false, fog: false }));
     sky.renderOrder = -10; scene.add(sky);
+    // 별: 하늘 그림에 그리면 위쪽에서 길게 늘어나서, 동그란 점으로 따로 뿌려요
+    const SN = 650, sp = new Float32Array(SN * 3), sc = new Float32Array(SN * 3);
+    for (let i = 0; i < SN; i++) {
+      const th = rnd() * Math.PI * 2, y = 0.04 + rnd() * 0.96, rr2 = Math.sqrt(1 - y * y), R = 425, b = 0.45 + rnd() * 0.55;
+      sp[i * 3] = Math.cos(th) * rr2 * R; sp[i * 3 + 1] = y * R; sp[i * 3 + 2] = Math.sin(th) * rr2 * R;
+      sc[i * 3] = b; sc[i * 3 + 1] = b; sc[i * 3 + 2] = b * 0.95;
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute("position", new THREE.BufferAttribute(sp, 3)); sg.setAttribute("color", new THREE.BufferAttribute(sc, 3));
+    const dot = canvasTex(32, 32, (g, w, h) => {
+      const rg = g.createRadialGradient(16, 16, 0, 16, 16, 16);
+      rg.addColorStop(0, "rgba(255,255,255,1)"); rg.addColorStop(0.4, "rgba(255,255,255,.85)"); rg.addColorStop(1, "rgba(255,255,255,0)");
+      g.fillStyle = rg; g.fillRect(0, 0, w, h);
+    });
+    starMat = new THREE.PointsMaterial({ size: 2.6, sizeAttenuation: false, map: dot, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false });
+    starPts = new THREE.Points(sg, starMat); starPts.renderOrder = -9; starPts.frustumCulled = false; scene.add(starPts);
+    anims.push((t) => { if (starMat) starMat.opacity = starLevel * (0.8 + 0.2 * Math.sin(t * 1.3)); });
     skyUpdate(true);
     setInterval(() => { try { skyUpdate(false); } catch (e) {} }, 30000);
     if (STAGE) STAGE.sky = { setHour: (h) => { hourOverride = h == null ? null : Number(h); skyUpdate(true); }, getHour: () => skyHour };
@@ -205,7 +225,7 @@ export function buildExterior(THREE, scene, P) {
       g.beginPath(); for (let x = 0; x <= w; x += 16) g.lineTo(x, 16 + (x / 16 % 2) * 10); g.lineTo(w, 0); g.lineTo(0, 0); g.fill();
     }, [60, 1]);
     const R_ISL = R_MAX + 8;
-    const wallM = new THREE.Mesh(new THREE.CylinderGeometry(R_ISL, R_ISL - 6, 9, 96, 1, true), basic({ map: cliff, side: THREE.DoubleSide }));
+    const wallM = new THREE.Mesh(new THREE.CylinderGeometry(R_ISL, R_ISL - 6, 9, 96, 1, true), amb(basic({ map: cliff, side: THREE.DoubleSide })));
     wallM.position.y = -4.5; scene.add(wallM);
 
     const grass = canvasTex(256, 256, (g, w, h) => {
@@ -221,13 +241,13 @@ export function buildExterior(THREE, scene, P) {
         g.fillStyle = "#f7b73c"; g.beginPath(); g.arc(x, y, 1, 0, Math.PI * 2); g.fill();
       }
     }, [46, 46]);
-    flat(new THREE.CircleGeometry(R_ISL, 96), basic({ map: grass }), 0);
+    flat(new THREE.CircleGeometry(R_ISL, 96), amb(basic({ map: grass })), 0);
 
     // 공연장 안쪽 잔디 (줄무늬로 깎은 느낌)
     const turf = canvasTex(256, 256, (g, w, h) => {
       for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? "#a8dc7c" : "#98d06c"; g.fillRect(0, i * h / 8, w, h / 8); }
     }, [16, 16]);
-    lay(flat(new THREE.CircleGeometry(R_WALL, 96), basic({ map: turf }), 0.03).material);
+    amb(lay(flat(new THREE.CircleGeometry(R_WALL, 96), basic({ map: turf }), 0.03).material));
 
     // 입구 → 광장으로 이어지는 길 (벽돌)
     const brick = canvasTex(256, 256, (g, w, h) => {
@@ -238,9 +258,9 @@ export function buildExterior(THREE, scene, P) {
         g.fillRect(c * 64 + (r % 2) * 32 + 2, r * 32 + 2, 60, 28);
       }
     }, [3, 8]);
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(14, R_MAX - R_WALL + 6), lay(basic({ map: brick })));
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(14, R_MAX - R_WALL + 6), amb(lay(basic({ map: brick }))));
     path.rotation.x = -Math.PI / 2; path.position.set(0, 0.06, R_WALL + (R_MAX - R_WALL + 6) / 2); scene.add(path);
-    const inner = new THREE.Mesh(new THREE.PlaneGeometry(14, 24), lay(basic({ map: brick })));   // 문 안쪽
+    const inner = new THREE.Mesh(new THREE.PlaneGeometry(14, 24), amb(lay(basic({ map: brick }))));   // 문 안쪽
     inner.rotation.x = -Math.PI / 2; inner.position.set(0, 0.06, R_WALL - 12); scene.add(inner);
 
     // 섬 가장자리 울타리
@@ -554,7 +574,7 @@ export function buildExterior(THREE, scene, P) {
     }, [Math.round(R_WALL * 1.55), 1]);
     const fence = new THREE.Mesh(
       new THREE.CylinderGeometry(R_WALL + 0.2, R_WALL + 0.2, WALL_H, 192, 1, true, GATE, Math.PI * 2 - 2 * GATE),
-      basic({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
+      amb(basic({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide })));
     fence.position.y = WALL_H / 2; scene.add(fence);
   });
 
@@ -699,8 +719,8 @@ export function buildExterior(THREE, scene, P) {
       spots.push([x, z]);
     }
     const N = spots.length;
-    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.5, 3, 6), basic({ color: 0x7b5b3c }), N);
-    const lump = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), basic({ color: 0xffffff }), N * 3);
+    const trunk = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.35, 0.5, 3, 6), amb(basic({ color: 0x7b5b3c })), N);
+    const lump = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), amb(basic({ color: 0xffffff })), N * 3);
     trunk.frustumCulled = false; lump.frustumCulled = false;
     const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), c = new THREE.Color();
     const pal = ["#79c260", "#8ed06a", "#68b256", "#9bd870", "#f4b8c8"];   // 가끔 분홍 벚나무
