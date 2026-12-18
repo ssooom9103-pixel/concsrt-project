@@ -1,14 +1,12 @@
-/* effects.js — 영상 시간에 맞춰 바뀌는 무대 연출 (조명 / 콘페티 / 벚꽃잎 / 불꽃놀이)
+/* effects.js — 영상 시간에 맞춰 바뀌는 무대 연출 (천장·바닥 핀조명 / 배경조명 / 콘페티 / 벚꽃잎 / 불꽃놀이 / 바닥 불)
    연출표는 stage_cues.js 에 있어요. 이 파일은 연출표를 읽어서 실행하는 엔진이에요.
    운영자 계정으로 들어오면 왼쪽 위에 "🎛 연출" 버튼이 생겨요 (바로 눌러 보기 + 시간 기록). */
 
-const BASE = { dim: 0, on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.14, speed: 0.5, swing: 0.18, tilt: 0.55, strobe: 0, fan: false, count: 10 };
-/* 조명 이름표 (stage_cues.js 에서 이름으로 불러요) */
+const BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.14, speed: 0.5, swing: 0.18, tilt: 0.55, strobe: 0, fan: false, count: 10 };
+/* 핀조명 이름표 (stage_cues.js 에서 pin: "이름" 으로 불러요) */
 export const PRESETS = {
   warm:    {},
   off:     { on: false },
-  dim:     { dim: 0.55, opacity: 0.08, speed: 0.2 },                       // 조명이 반쯤 꺼져서 무대가 어두워져요
-  blackout:{ on: false, dim: 1 },                                          // 무대 조명 전체 꺼짐 (무대가 깜깜해져요)
   calm:    { color: 0xb7d8ff, opacity: 0.1, speed: 0.25, swing: 0.1 },
   pink:    { color: 0xffb7d1, opacity: 0.18 },
   blue:    { color: 0x9ad0ff, opacity: 0.18 },
@@ -19,6 +17,19 @@ export const PRESETS = {
   sweep:   { opacity: 0.2, speed: 1.3, swing: 0.45 },
   fan:     { fan: true, opacity: 0.18, speed: 0.4, tilt: 0.25 },
   strobe:  { color: 0xffffff, opacity: 0.22, strobe: 5, speed: 1.6, swing: 0.3 },
+};
+/* 배경조명 이름표: 무대 전체의 밝기(dim 0=밝음 ~ 1=깜깜)와 색감(color/amount) — stage_cues.js 에서 bg: "이름" 으로 불러요 */
+export const BG = {
+  normal:   { dim: 0, bgAmt: 0 },
+  dim:      { dim: 0.45, bgAmt: 0 },
+  dark:     { dim: 0.75, bgAmt: 0 },
+  blackout: { dim: 1, bgAmt: 0 },
+  pink:     { dim: 0.1, bgColor: 0xff9cc0, bgAmt: 0.7 },
+  red:      { dim: 0.15, bgColor: 0xff5a5a, bgAmt: 0.7 },
+  gold:     { dim: 0.1, bgColor: 0xffc95a, bgAmt: 0.65 },
+  green:    { dim: 0.15, bgColor: 0x7ce6a6, bgAmt: 0.65 },
+  blue:     { dim: 0.2, bgColor: 0x6fb4ff, bgAmt: 0.75 },
+  purple:   { dim: 0.25, bgColor: 0xb18cff, bgAmt: 0.75 },
 };
 const COLORS = [0xffb3c8, 0xfff0d2, 0xffd9a0, 0xffc2d6, 0xbfe8ff, 0xc9f2d0];
 
@@ -35,24 +46,47 @@ export async function init(ctx) {
 }
 
 async function run(ctx) {
-  const { THREE, scene } = ctx, ST = ctx.STAGE;
+  const { THREE, scene, renderer } = ctx, ST = ctx.STAGE;
   let mod = {};
   try { mod = await import("./stage_cues.js?t=" + Date.now()); } catch (e) { console.log("연출표 오류", e); }
   const CUES = mod.CUES || {}, FALLBACK = mod.DEFAULT_CUES || [];
   /* 무대(venue.js)가 만들어질 때까지 기다려요 */
   for (let i = 0; i < 80 && !(ST && ST.info); i++) await new Promise((r) => setTimeout(r, 250));
   if (!ST || !ST.info) { setTimeout(() => { try { if (ctx.getIsAdmin()) ctx.toast("연출: 무대(venue.js)가 안 만들어졌어요"); } catch (x) {} }, 3000); return; }
-  const { Z_BACK, Z_FRONT, TOP } = ST.info;
+  const { Z_BACK, Z_FRONT, TOP, MAIN } = ST.info;
+  /* 무대 바닥 4구역 (1=왼쪽 끝 … 4=오른쪽 끝, 객석에서 무대를 볼 때 기준) */
+  const ZW = MAIN.hw * 2 / 4, zoneCx = (z) => MAIN.cx - MAIN.hw + (z - 0.5) * ZW;
+  const zoneList = (v) => { const a = Array.isArray(v) ? v : (v === undefined || v === null || v === "all" || v === true) ? [1, 2, 3, 4] : [v]; const r = a.map(Number).filter((n) => n >= 1 && n <= 4); return r.length ? r : [1, 2, 3, 4]; };
   const qual = () => { const q = ctx.getFxQuality ? ctx.getFxQuality() : "mid"; return q === "high" ? 1 : q === "off" ? 0 : 0.6; };
 
   /* ---------- 조명 ---------- */
-  const applyLights = (v) => {
-    if (!ST.lights) return;
+  const FLOOR_BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.22, speed: 0.5, swing: 0.18, strobe: 0, aim: "both", count: 10 };
+  const applyFloor = (v) => {                                             // 바닥 핀조명 (바닥에서 위쪽/객석쪽)
+    if (!ST.lights || !ST.lights.setFloor) return;
+    if (v === "off" || v === false) { ST.lights.setFloor({ on: false }); return; }
     let p = {};
     if (typeof v === "string") p = PRESETS[v] || {};
     else if (v && typeof v === "object") p = Object.assign({}, v.preset ? PRESETS[v.preset] : {}, v);
-    delete p.preset;
+    delete p.preset; delete p.fan; delete p.tilt;
+    ST.lights.setFloor(Object.assign({}, FLOOR_BASE, p));
+  };
+  const applyPin = (v) => {                                               // 천장 핀조명 (빛줄기)
+    if (!ST.lights) return;
+    if (v === "dim" || v === "blackout") { applyBg(v); return; }          // 예전 표기: lights: "blackout" 은 배경조명으로 보내요
+    let p = {};
+    if (typeof v === "string") p = PRESETS[v] || {};
+    else if (v && typeof v === "object") p = Object.assign({}, v.preset ? PRESETS[v.preset] : {}, v);
+    delete p.preset; delete p.dim; delete p.bgColor; delete p.bgAmt;
     ST.lights.set(Object.assign({}, BASE, p));
+  };
+  const applyBg = (v) => {                                                // 배경조명 (무대 전체 밝기·색감)
+    if (!ST.lights) return;
+    let p = {};
+    if (typeof v === "string") p = BG[v] || {};
+    else if (typeof v === "number") p = { dim: v, bgAmt: 0 };
+    else if (v && typeof v === "object") p = Object.assign({}, v.preset ? BG[v.preset] : {}, v);
+    delete p.preset;
+    ST.lights.set(Object.assign({ dim: 0, bgAmt: 0, bgColor: 0xffffff }, p));
   };
 
   /* ---------- 콘페티 / 벚꽃잎 (같은 엔진, 모양·움직임만 달라요) ---------- */
@@ -72,8 +106,15 @@ async function run(ctx) {
       mesh.setColorAt(i, _c.setHex(colors[(Math.random() * colors.length) | 0]));
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     };
-    const burst = (scale) => {
+    const burst = (scale, zones) => {
       const q = qual(); if (!q) return;
+      if (o.cannon) {                                                      // 콘페티: 정한 구역에서 객석쪽으로 쏴요
+        const zs = zoneList(zones), per = Math.round(o.burstN * 0.45 * (scale || 1) * q);
+        for (const z of zs) for (let k = 0; k < per; k++)
+          spawn(zoneCx(z) + (Math.random() - 0.5) * ZW * 0.7, TOP + 0.6, Z_FRONT - 2.5 + Math.random() * 1.2,
+            (Math.random() - 0.5) * 5, 8 + Math.random() * 9, 7 + Math.random() * 11, o.life + Math.random() * 3, false);
+        return;
+      }
       const n = Math.round(o.burstN * (scale || 1) * q);
       for (const sx of [-1, 1]) for (let k = 0; k < n / 2; k++) {
         const a = Math.random() * 6.28, sp = 3 + Math.random() * 5;
@@ -105,6 +146,7 @@ async function run(ctx) {
       mesh.instanceMatrix.needsUpdate = true;
     };
     const cmd = (v, one) => {
+      if (v && typeof v === "object" && !Array.isArray(v)) { if (one) burst(Number(v.size) || 1, v.zones); return; }
       if (v === "rain") rainOn = true;
       else if (v === "stop" || v === false) rainOn = false;
       else if (one) burst(v === "burst" || v === true ? 1 : Number(v) || 1);
@@ -113,7 +155,7 @@ async function run(ctx) {
   };
   /* 콘페티: 알록달록 직사각형 / 벚꽃잎: 분홍색 꽃잎 모양 (끝이 살짝 갈라진 모양, 팔랑팔랑 천천히 떨어져요) */
   const confetti = makeSys(new THREE.PlaneGeometry(0.34, 0.2), 700, [0xffb3c8, 0xfff0d2, 0xffd9a0, 0xffc2d6, 0xbfe8ff, 0xc9f2d0],
-    { spin: 8, burstN: 150, up: [13, 8], life: 6, fall: 2.4, sway: 2, swayAmp: 1.2, rainRate: 40, flutter: false });
+    { spin: 8, burstN: 150, up: [13, 8], life: 6, fall: 2.4, sway: 2, swayAmp: 1.2, rainRate: 40, flutter: false, cannon: true });
   const petalShape = new THREE.Shape();
   petalShape.moveTo(0, -0.2); petalShape.bezierCurveTo(0.22, -0.12, 0.26, 0.16, 0.07, 0.22);
   petalShape.lineTo(0, 0.15); petalShape.lineTo(-0.07, 0.22); petalShape.bezierCurveTo(-0.26, 0.16, -0.22, -0.12, 0, -0.2);
@@ -166,16 +208,78 @@ async function run(ctx) {
     for (let i = 0; i < n; i++) pending.push([now + i * (fin ? 160 : 320), () => boom(color, where)]);
   };
 
+
+  /* ---------- 무대 바닥 불꽃 기둥 (4구역) ---------- */
+  const fire = (() => {
+    const MAXP = 1400, pos = new Float32Array(MAXP * 3), col = new Float32Array(MAXP * 3), al = new Float32Array(MAXP), sz = new Float32Array(MAXP);
+    const vel = new Float32Array(MAXP * 3), life = new Float32Array(MAXP), age = new Float32Array(MAXP), s0 = new Float32Array(MAXP), ph = new Float32Array(MAXP);
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3)); geo.setAttribute("fcol", new THREE.BufferAttribute(col, 3));
+    geo.setAttribute("alpha", new THREE.BufferAttribute(al, 1)); geo.setAttribute("size", new THREE.BufferAttribute(sz, 1));
+    const uni = { uScale: { value: 400 } };
+    const mat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: uni,
+      vertexShader: "attribute vec3 fcol; attribute float alpha; attribute float size; uniform float uScale; varying float vA; varying vec3 vC; void main(){ vA = alpha; vC = fcol; vec4 mv = modelViewMatrix * vec4(position, 1.0); gl_PointSize = size * uScale / -mv.z; gl_Position = projectionMatrix * mv; }",
+      fragmentShader: "varying float vA; varying vec3 vC; void main(){ float d = length(gl_PointCoord - vec2(0.5)); float a = vA * (1.0 - smoothstep(0.12, 0.5, d)); if (a < 0.01) discard; gl_FragColor = vec4(vC, a); }" });
+    const pts = new THREE.Points(geo, mat); pts.frustumCulled = false; scene.add(pts);
+    const jets = []; let cursor = 0, alive = 0;
+    for (let i = 0; i < MAXP; i++) { pos[i * 3 + 1] = -999; }
+    const spawn = (x, size) => {
+      const i = cursor; cursor = (cursor + 1) % MAXP;
+      pos[i * 3] = x; pos[i * 3 + 1] = TOP + 0.15; pos[i * 3 + 2] = Z_FRONT - 2.2 + (Math.random() - 0.5) * 1.6;
+      vel[i * 3] = (Math.random() - 0.5) * 1.2; vel[i * 3 + 1] = (6 + Math.random() * 6) * size; vel[i * 3 + 2] = (Math.random() - 0.3) * 0.8;
+      life[i] = 0.9 + Math.random() * 0.7; age[i] = 0; s0[i] = (1.5 + Math.random() * 1.0) * (0.8 + 0.2 * size); ph[i] = Math.random() * 6.28;
+    };
+    const cmd = (v) => {
+      const o = v && typeof v === "object" && !Array.isArray(v) ? v : { zones: v };
+      const dur = Number(o.dur) > 0 ? Number(o.dur) : 2.5, size = Number(o.size) > 0 ? Number(o.size) : 1, now = performance.now() / 1000;
+      for (const z of zoneList(o.zones)) jets.push({ x: zoneCx(z), w: ZW * 0.8, until: now + dur, size, acc: 0 });
+    };
+    const update = (t, dt) => {
+      const q = qual(), now = performance.now() / 1000;
+      uni.uScale.value = ((renderer && renderer.domElement && renderer.domElement.height) || 800) / 2;
+      for (let k = jets.length - 1; k >= 0; k--) {
+        const J = jets[k]; if (J.until <= now || !q) { jets.splice(k, 1); continue; }
+        J.acc += 110 * q * J.size * dt;
+        while (J.acc >= 1) { J.acc -= 1; spawn(J.x + (Math.random() - 0.5) * J.w, J.size); }
+      }
+      let any = false;
+      for (let i = 0; i < MAXP; i++) {
+        if (life[i] <= 0) continue;
+        age[i] += dt; const u = age[i] / life[i];
+        if (u >= 1) { life[i] = 0; al[i] = 0; pos[i * 3 + 1] = -999; any = true; continue; }
+        any = true;
+        vel[i * 3] += Math.sin(t * 5 + ph[i]) * dt * 1.5;
+        pos[i * 3] += vel[i * 3] * dt; pos[i * 3 + 1] += vel[i * 3 + 1] * dt; pos[i * 3 + 2] += vel[i * 3 + 2] * dt;
+        vel[i * 3 + 1] *= 1 - dt * 0.5;
+        let r = 1, g, b;
+        if (u < 0.25) { const w = u / 0.25; g = 0.95 - 0.2 * w; b = 0.65 - 0.45 * w; }
+        else if (u < 0.65) { const w = (u - 0.25) / 0.4; g = 0.75 - 0.3 * w; b = 0.2 - 0.12 * w; }
+        else { const w = (u - 0.65) / 0.35; g = 0.45 - 0.33 * w; b = 0.08 - 0.03 * w; r = 1 - 0.15 * w; }
+        col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
+        al[i] = (u < 0.08 ? u / 0.08 : Math.pow(1 - u, 0.9)) * 0.92;
+        sz[i] = s0[i] * (0.65 + 0.9 * Math.sin(Math.min(1, u * 1.1) * 1.6));
+      }
+      if (any || alive) { geo.attributes.position.needsUpdate = geo.attributes.fcol.needsUpdate = geo.attributes.alpha.needsUpdate = geo.attributes.size.needsUpdate = true; }
+      alive = any ? 1 : 0;
+    };
+    return { cmd, update, stop: () => { jets.length = 0; } };
+  })();
+
   /* ---------- 연출표 실행 ---------- */
   let list = [], vid = null, lastT = null;
-  const resetAll = () => { applyLights("warm"); confetti.cmd("stop"); petals.cmd("stop"); };
+  const resetAll = () => { applyPin("warm"); applyBg("normal"); applyFloor("off"); fire.stop(); confetti.cmd("stop"); petals.cmd("stop"); };
   const loadCues = (id) => {
     vid = id; lastT = null;
     list = (CUES[id] || FALLBACK).map((c) => Object.assign({}, c, { _t: parseT(c.at) })).filter((c) => isFinite(c._t)).sort((a, b) => a._t - b._t);
     resetAll();
   };
   const applyCue = (c, one) => {
-    if (c.lights !== undefined) applyLights(c.lights);
+    if (c.lights !== undefined) applyPin(c.lights);
+    if (c.pin !== undefined) applyPin(c.pin);
+    if (c.ceil !== undefined) applyPin(c.ceil);
+    if (c.floor !== undefined) applyFloor(c.floor);
+    if (c.fire !== undefined) { if (c.fire === "stop" || c.fire === false) fire.stop(); else if (one) fire.cmd(c.fire); }
+    if (c.bg !== undefined) applyBg(c.bg);
     if (c.confetti !== undefined) confetti.cmd(c.confetti, one);
     if (c.petals !== undefined) petals.cmd(c.petals, one);
     if (c.fireworks !== undefined && one) fireworks(c.fireworks);
@@ -201,7 +305,7 @@ async function run(ctx) {
     const t = now / 1000;
     // 예약된 불꽃
     for (let i = pending.length - 1; i >= 0; i--) if (pending[i][0] <= now) { const f = pending[i][1]; pending.splice(i, 1); try { f(); } catch (e) {} }
-    confetti.update(t, dt); petals.update(t, dt);
+    confetti.update(t, dt); petals.update(t, dt); fire.update(t, dt);
     // 불꽃
     for (let k = shows.length - 1; k >= 0; k--) {
       const s = shows[k]; s.age += dt;
@@ -270,8 +374,8 @@ async function run(ctx) {
       b.addEventListener("click", () => { if (ST.sky) ST.sky.setHour(h); }); sw.appendChild(b);
     }
     panel.appendChild(sw);
-    row("조명", Object.keys(PRESETS).map((k) => [k, { lights: k }]));
-    row("콘페티", [["터뜨리기", { confetti: "burst" }], ["크게", { confetti: 2 }], ["비 시작", { confetti: "rain" }], ["멈춤", { confetti: "stop" }]]);
+    row("📍 천장 핀조명", Object.keys(PRESETS).map((k) => [k, { ceil: k }]));
+    row("🌈 배경조명 (무대 전체 밝기·색감)", Object.keys(BG).map((k) => [k, { bg: k }]));
     row("🌸 벚꽃잎", [["터뜨리기", { petals: "burst" }], ["크게", { petals: 2 }], ["비 시작", { petals: "rain" }], ["멈춤", { petals: "stop" }]]);
     /* 불꽃놀이: 색과 위치를 (여러 개도 가능) 먼저 고르고 발 수를 눌러요. 아무것도 안 고르면 랜덤이에요 */
     const FWC = [["분홍", 0xff7fa8, "#ff7fa8"], ["금색", 0xffc233, "#ffc233"], ["하늘", 0x4db2ff, "#4db2ff"], ["보라", 0xb07bff, "#b07bff"],
@@ -300,6 +404,22 @@ async function run(ctx) {
       return { fireworks: Object.keys(o).length === 1 && o.n === n && typeof n === "number" ? n : o };
     };
     row("불꽃 발 수", [["1발", fwCue(1)], ["3발", fwCue(3)], ["5발", fwCue(5)], ["마무리", fwCue("finale")]]);
+    /* 바닥 핀조명: 방향(위쪽/객석쪽)을 먼저 고르고(둘 다 고르면 번갈아) 색 이름을 눌러요 */
+    const selA = new Set(), selZ = new Set();
+    chipRow("🔦 바닥 핀조명 방향 (안 고르면 위+객석 번갈아)", [["위쪽", "up", "#3b3355"], ["객석쪽", "crowd", "#3b3355"]], selA, (bg, on) => `border:2px solid ${on ? "#fff" : "transparent"};border-radius:10px;padding:5px 10px;background:${on ? "#4d96ff" : bg};color:#fff;font:700 11px sans-serif;`);
+    const floorCue = (k) => () => {
+      if (k === "off") return { floor: "off" };
+      const aim = selA.size === 1 ? [...selA][0] : selA.size === 2 ? "both" : null;
+      return { floor: aim ? { preset: k, aim } : k };
+    };
+    row("🔦 바닥 핀조명", Object.keys(PRESETS).filter((k) => k !== "fan").map((k) => [k, floorCue(k)]));
+    /* 콘페티(객석쪽으로 발사)와 바닥 불은 무대 바닥 4구역 중 어디서 나올지 고를 수 있어요 */
+    chipRow("무대 구역 선택 (1=왼쪽 끝 … 4=오른쪽 끝, 안 고르면 전체)", [["1", 1, "#3b3355"], ["2", 2, "#3b3355"], ["3", 3, "#3b3355"], ["4", 4, "#3b3355"]], selZ, (bg, on) => `border:2px solid ${on ? "#fff" : "transparent"};border-radius:10px;padding:5px 14px;background:${on ? "#4d96ff" : bg};color:#fff;font:700 12px sans-serif;`);
+    const zv = () => selZ.size === 1 ? [...selZ][0] : selZ.size ? [...selZ].sort() : null;
+    const confCue = (size) => () => { const z = zv(); return z === null ? { confetti: size === 1 ? "burst" : size } : { confetti: size === 1 ? { zones: z } : { zones: z, size } }; };
+    row("🎊 콘페티 (객석쪽으로 발사)", [["터뜨리기", confCue(1)], ["크게", confCue(2)], ["비 시작", { confetti: "rain" }], ["비 멈춤", { confetti: "stop" }]]);
+    const fireCue = (dur, size) => () => { const z = zv(), o = { dur }; if (z !== null) o.zones = z; if (size && size !== 1) o.size = size; return { fire: o }; };
+    row("🔥 바닥 불 (구역에서 올라와요)", [["짧게 1.5초", fireCue(1.5)], ["보통 3초", fireCue(3)], ["길게 6초", fireCue(6)], ["크게 3초", fireCue(3, 1.6)], ["끄기", { fire: "stop" }]]);
     panel.appendChild(out); panel.appendChild(cp); panel.appendChild(clr);
     panel.appendChild(mk("div", "opacity:.6;line-height:1.5;margin-top:4px;", "기록을 켜고 영상을 보면서 버튼을 누르면 시간이 같이 적혀요. 복사해서 stage_cues.js 에 붙여 넣으세요."));
   };
