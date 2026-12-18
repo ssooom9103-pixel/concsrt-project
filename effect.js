@@ -29,13 +29,17 @@ const parseT = (v) => {
 const fmtT = (s) => { s = Math.max(0, Math.floor(s)); return Math.floor(s / 60) + ":" + String(s % 60).padStart(2, "0"); };
 
 export async function init(ctx) {
+  try { await run(ctx); } catch (e) { console.log("연출 오류", e); setTimeout(() => { try { if (ctx.getIsAdmin()) ctx.toast("연출 오류: " + (e && e.message || e)); } catch (x) {} }, 3000); }
+}
+
+async function run(ctx) {
   const { THREE, scene } = ctx, ST = ctx.STAGE;
   let mod = {};
   try { mod = await import("./stage_cues.js?t=" + Date.now()); } catch (e) { console.log("연출표 오류", e); }
   const CUES = mod.CUES || {}, FALLBACK = mod.DEFAULT_CUES || [];
   /* 무대(venue.js)가 만들어질 때까지 기다려요 */
   for (let i = 0; i < 80 && !(ST && ST.info); i++) await new Promise((r) => setTimeout(r, 250));
-  if (!ST || !ST.info) { console.log("연출: 무대를 못 찾았어요"); return; }
+  if (!ST || !ST.info) { setTimeout(() => { try { if (ctx.getIsAdmin()) ctx.toast("연출: 무대(venue.js)가 안 만들어졌어요"); } catch (x) {} }, 3000); return; }
   const { Z_BACK, Z_FRONT, TOP } = ST.info;
   const qual = () => { const q = ctx.getFxQuality ? ctx.getFxQuality() : "mid"; return q === "high" ? 1 : q === "off" ? 0 : 0.6; };
 
