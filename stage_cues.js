@@ -1,7 +1,7 @@
 /* stage_cues.js — 영상별 무대 연출표
    영상 주소의 v= 뒤 글자(영상 ID)마다 시간표를 적어요. 시간은 "분:초" 로 적어요.
    한 줄에 아래 항목을 원하는 것만 적으면 돼요:
-     ceil     : 📍 천장 핀조명(천장에서 내려오는 빛줄기) → "warm" "off"(끄기) "calm" "pink" "blue" "green" "purple" "gold" "rainbow" "sweep" "fan" "strobe"
+     ceil     : 📍 천장 핀조명(천장에서 내려오는 빛줄기) → "warm" "off"(끄기) "calm" "pink" "blue" "green" "purple" "gold" "red" "white" "rainbow" "sweep" "fan" "strobe"
                 (세부 조절: { preset: "pink", opacity: 0.3, speed: 1, swing: 0.4, tilt: 0.5, count: 6, color: 0xffb7d1 })
                 (예전 이름 pin: / lights: 도 ceil: 과 같은 뜻으로 그대로 써져요)
      floor    : 🔦 바닥 핀조명(무대 바닥에서 위쪽·객석쪽으로 비추는 빛줄기, 기본은 꺼져 있어요)
