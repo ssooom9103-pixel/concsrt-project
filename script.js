@@ -1910,6 +1910,7 @@ setTimeout(() => { const b = document.getElementById("boot"); if (b) b.remove();
 for (const f of ["./account.js", "./guestbook.js", "./photo.js", "./admin.js", "./effects.js"]) {
   import(f + "?t=" + Date.now()).then((m) => m.init(EXT_CTX)).catch((e) => {
     console.log("확장 기능 오류", f, e);
+    if (f === "./effects.js") setTimeout(() => { if (isAdmin) toast("연출 파일(effects.js)을 못 불러왔어요: " + (e && e.message || e)); }, 4000);
     if (f === "./account.js") { const b = document.getElementById("boot"); if (b) b.remove(); }
     if (f === "./account.js" && !gateShown) gateResolve();      /* 계정 파일이 안 열려도 게스트로는 들어갈 수 있게 */
   });
