@@ -35,7 +35,7 @@ const GATE = 0.1, STEP_UP = 0.6, R_MAX = 140;
 const MAIN = { cx: 0, cz: -30, hw: 21, hd: 6, top: FLOOR_Y + 1.6 };      /* 메인 무대 42m x 12m, 높이 1.6m */
 const RUNWAY = { cx: 0, cz: -8, hw: 3.5, hd: 16, top: FLOOR_Y + 1.5 };   /* 돌출무대(런웨이) 7m x 32m */
 const TBAR = { cx: 0, cz: 11.5, hw: 12, hd: 3.5, top: FLOOR_Y + 1.5 };   /* 끝 무대(T) 24m x 7m */
-const PLATFORMS = [MAIN, RUNWAY, TBAR];
+const PLATFORMS = [MAIN];                                    /* 돌출무대(런웨이/십자)는 뺐어요. 다시 넣으려면 [MAIN, RUNWAY, TBAR] */
 const SCREEN_W = 30, SCREEN_H = SCREEN_W * 9 / 16;
 const SCREEN_POS = [0, MAIN.top + 0.6 + SCREEN_H / 2, MAIN.cz - MAIN.hd - 0.3];
 const VID_PX_W = 960, VID_PX_H = 540;
