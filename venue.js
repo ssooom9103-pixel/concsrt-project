@@ -345,7 +345,7 @@ export function buildExterior(THREE, scene, P) {
       tex.needsUpdate = true;
     };
     paint(); setInterval(paint, 500);
-    const syS = sy - 1.8;                                                      // 옆 화면 높이: 아래로 내릴 만큼 (숫자 키우면 더 내려가요)
+    const syS = sy - 1.4;                                                      // 옆 화면 높이: 아래로 내릴 만큼 (숫자 키우면 더 내려가요)
     const xS = 16.3 + pw / 2;                                                  // 큰 기둥 바로 바깥
     for (const s of [-1, 1]) {
       const grp = new THREE.Group(); grp.position.set(s * xS, syS, sz - 0.1); scene.add(grp);
