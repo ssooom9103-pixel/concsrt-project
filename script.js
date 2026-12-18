@@ -17,7 +17,7 @@ const firebaseConfig = {
   messagingSenderId: "373254483778",
   appId: "1:373254483778:web:55794f78f77ce62e5c22db"
 };
-const VIDEO_ID = "2-P-NIiLiQc";
+const VIDEO_ID = "CHLcfBuO9i8";
 const ROOM = "main";
 const SHOW_DEBUG = true;
 const SHOW_BAND_DUMMY = true;
@@ -183,7 +183,9 @@ function updateVideoQuad() {
 /* ============ 6. 유튜브 + 동기화 ============ */
 let yt = null, ytReady = false, videoStart = null, inGame = false, videoOff = false;
 /* 지금 재생 중인 영상: rooms/<방>/video = { id, startAt, qk(예약 번호, 비면 기본 영상), bu(예약자 uid), by(예약자 이름), ti(제목) } */
-let curVideoId = VIDEO_ID, curNow = null, loadedId = VIDEO_ID;
+let curVideoId = VIDEO_ID, curNow = null, loadedId = VIDEO_ID + "|";
+const nowKey = () => curVideoId + "|" + ((curNow && curNow.qk) || "");   /* 같은 영상의 다른 구간도 새로 불러오도록 */
+const segA = () => (curNow && curNow.qk && curNow.a) || 0, segB = () => (curNow && curNow.qk && curNow.b) || 0;   /* 영상 안의 구간(초) */
 const queueRef = ref(db, `rooms/${ROOM}/queue`);
 let queueAll = [];                                                  /* 예약 목록 전체 (키 순서 = 예약 순서) */
 let ctl = false, ctlTimer = null;
@@ -234,7 +236,7 @@ ready.then(() => {
   }, () => {});
   onValue(queueRef, (s) => {                                    /* 예약 목록 */
     const arr = [];
-    s.forEach((c) => { const v = c.val(); if (v && typeof v.s === "string") arr.push({ key: c.key, u: v.u, n: v.n, s: v.s, ti: v.ti, t: v.t || 0 }); });
+    s.forEach((c) => { const v = c.val(); if (v && typeof v.s === "string") arr.push({ key: c.key, u: v.u, n: v.n, s: v.s, ti: v.ti, a: v.a || 0, b: v.b || 0, t: v.t || 0 }); });
     arr.sort((a, b) => (a.key < b.key ? -1 : 1));
     queueAll = arr;
     for (const f of EXT.onQueue) { try { f(); } catch (e) {} }
@@ -244,7 +246,7 @@ ready.then(() => {
 
 async function ensureVideoStart() {
   const res = await runTransaction(videoRef, (cur) => {
-    if (cur && cur.id && cur.startAt) return cur;
+    if (cur && cur.id && cur.startAt && (cur.qk || cur.id === VIDEO_ID)) return cur;      /* 기본 영상이 바뀌었으면 옛 영상은 버려요 */
     return { id: VIDEO_ID, startAt: serverNow(), qk: "", bu: "", by: "", ti: "" };
   });
   const v = res.snapshot.val();
@@ -254,9 +256,9 @@ async function ensureVideoStart() {
 /* 지금 곡을 화면에 맞춰요 (곡이 바뀌었으면 새로 불러오고, 아니면 위치만 맞춰요) */
 function applyVideo() {
   if (!ytReady || videoStart == null) return;
-  if (loadedId !== curVideoId) {
-    loadedId = curVideoId;
-    try { yt.loadVideoById({ videoId: curVideoId, startSeconds: Math.max(0, (serverNow() - videoStart) / 1000) }); } catch (e) {}
+  if (loadedId !== nowKey()) {
+    loadedId = nowKey();
+    try { yt.loadVideoById({ videoId: curVideoId, startSeconds: Math.max(0, segA() + (serverNow() - videoStart) / 1000) }); } catch (e) {}
     setTimeout(() => { if (inGame) syncVideo(); }, 1500);
   } else syncVideo();
 }
@@ -275,7 +277,7 @@ async function advanceSong(prevQk) {
   try {
     await runTransaction(videoRef, (cur) => {
       if (!cur || (cur.qk || "") !== (prevQk || "")) return;
-      if (next) return { id: next.s, startAt: serverNow(), qk: next.key, bu: next.u || "", by: next.n || "", ti: next.ti || "" };
+      if (next) return { id: next.s, startAt: serverNow(), qk: next.key, bu: next.u || "", by: next.n || "", ti: next.ti || "", a: next.a || 0, b: next.b || 0 };
       if (!(cur.qk)) return;                                            /* 이미 기본 영상이면 그대로 */
       return { id: VIDEO_ID, startAt: serverNow(), qk: "", bu: "", by: "", ti: "" };
     });
@@ -287,10 +289,11 @@ function checkQueueStart() {
   if (pendingQueue().length) setTimeout(() => { if (inGame && curNow && !curNow.qk && pendingQueue().length) advanceSong(""); }, 300 + Math.random() * 1200);
 }
 setInterval(() => {                                                 /* 예약 곡이 끝났는데 아무도 못 넘겼을 때 대비 (서버 시계 기준) */
-  if (!inGame || !ytReady || !curNow || !curNow.qk || videoStart == null || loadedId !== curVideoId) return;
+  if (!inGame || !ytReady || !curNow || !curNow.qk || videoStart == null || loadedId !== nowKey()) return;
   try {
-    const dur = yt.getDuration();
-    if (dur > 5 && (serverNow() - videoStart) / 1000 >= dur + 1.5) advanceSong(curNow.qk);
+    const dur = yt.getDuration(), b = segB(), el = (serverNow() - videoStart) / 1000;
+    if (b > 0) { if (el >= b - segA() + 1.5 || (yt.getPlayerState() === 1 && yt.getCurrentTime() >= b)) advanceSong(curNow.qk); }
+    else if (dur > 5 && segA() + el >= dur + 1.5) advanceSong(curNow.qk);
   } catch (e) {}
 }, 1000);
 /* 영상 기준: 지금 접속한 사람 중 가장 먼저 기준이 된 사람(기준자)의 재생 위치를 모두가 따라가요.
@@ -302,8 +305,9 @@ const hostFresh = () => hostSync && hostSync.at >= ignoreSyncBefore && serverNow
 function expectedPos() {
   const dur = yt.getDuration();
   if (!dur) return null;
-  const sec = hostFresh() ? hostSync.pos + (serverNow() - hostSync.at) / 1000 : (serverNow() - videoStart) / 1000;
-  if (curNow && curNow.qk) return Math.max(0, Math.min(sec, dur - 0.3));      /* 예약 곡은 반복하지 않아요 */
+  const hostOk = hostFresh() && hostSync.at >= videoStart;                      /* 곡이 바뀌기 전의 기준 위치는 쓰지 않아요 */
+  const sec = hostOk ? hostSync.pos + (serverNow() - hostSync.at) / 1000 : segA() + (serverNow() - videoStart) / 1000;
+  if (curNow && curNow.qk) { const top = segB() > 0 ? Math.min(segB(), dur) : dur; return Math.max(segA(), Math.min(sec, top - 0.3)); }      /* 예약 곡은 반복하지 않아요 */
   return ((sec % dur) + dur) % dur;
 }
 function publishSync() {
@@ -1976,6 +1980,7 @@ const EXT_CTX = {
   getVideoId: () => curVideoId, getFxQuality: () => fxQuality,
   getNow: () => curNow, getPendingQueue: pendingQueue, getOnlineCount: () => Object.keys(lastPlayers).length, queueRef, DEFAULT_VIDEO_ID: VIDEO_ID,
   queueItemRef: (k) => ref(db, `rooms/${ROOM}/queue/${k}`),
+  getSegment: () => [segA(), segB()],
   skipSong: () => advanceSong((curNow && curNow.qk) || ""),
   getVideoTime: () => { try { return ytReady && yt.getPlayerState() === 1 ? yt.getCurrentTime() : null; } catch (e) { return null; } },
   serverNow, hasBad, LINK_RE, cleanName, cleanMsg, bindWarn,
