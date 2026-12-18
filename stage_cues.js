@@ -1,7 +1,7 @@
 /* stage_cues.js — 영상별 무대 연출표
    영상 주소의 v= 뒤 글자(영상 ID)마다 시간표를 적어요. 시간은 "분:초" 로 적어요.
    한 줄에 아래 항목을 원하는 것만 적으면 돼요:
-     lights   : 조명 이름표 → "warm" "off" "calm" "pink" "blue" "green" "purple" "gold" "rainbow" "sweep" "fan" "strobe"
+     lights   : 조명 이름표 → "warm" "off" "dim"(반쯤 어둡게) "blackout"(무대 조명 전체 꺼짐) "calm" "pink" "blue" "green" "purple" "gold" "rainbow" "sweep" "fan" "strobe"
                 (세부 조절: { preset: "pink", opacity: 0.3, speed: 1, swing: 0.4, tilt: 0.5, count: 6, color: 0xffb7d1 })
      confetti : 알록달록 콘페티 — "burst"(한 번 터뜨리기) / 2(크게 터뜨리기) / "rain"(비 시작) / "stop"(비 멈춤)
      petals   : 🌸 분홍 벚꽃잎 — confetti 와 같은 방법 ("burst" / 2 / "rain" / "stop")
