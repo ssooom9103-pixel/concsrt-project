@@ -182,17 +182,22 @@ function updateVideoQuad() {
 
 /* ============ 6. 유튜브 + 동기화 ============ */
 let yt = null, ytReady = false, videoStart = null, inGame = false, videoOff = false;
+/* 지금 재생 중인 영상: rooms/<방>/video = { id, startAt, qk(예약 번호, 비면 기본 영상), bu(예약자 uid), by(예약자 이름), ti(제목) } */
+let curVideoId = VIDEO_ID, curNow = null, loadedId = VIDEO_ID;
+const queueRef = ref(db, `rooms/${ROOM}/queue`);
+let queueAll = [];                                                  /* 예약 목록 전체 (키 순서 = 예약 순서) */
 let ctl = false, ctlTimer = null;
 window.onYouTubeIframeAPIReady = () => {
   yt = new YT.Player("ytplayer", {
     width: VID_PX_W, height: VID_PX_H, videoId: VIDEO_ID,
     playerVars: { controls: 0, disablekb: 1, cc_load_policy: 0, fs: 0, playsinline: 1, rel: 0, modestbranding: 1, iv_load_policy: 3 },
     events: {
-      onReady: () => { ytReady = true; try { yt.unloadModule("captions"); } catch (e) {} if (inGame) syncVideo(); },
+      onReady: () => { ytReady = true; try { yt.unloadModule("captions"); } catch (e) {} if (inGame) applyVideo(); },
+      onError: () => { if (inGame && curNow && curNow.qk) setTimeout(() => advanceSong(curNow.qk), 1500); },   /* 재생 못 하는 영상이면 다음 곡으로 */
       onStateChange: (ev) => {
         try { yt.unloadModule("captions"); } catch (e) {}
         if (!inGame) return;
-        if (ev.data === 0) syncVideo();
+        if (ev.data === 0) { if (curNow && curNow.qk) advanceSong(curNow.qk); else syncVideo(); }
         if (ev.data === 2 && !ctl) setTimeout(() => { if (inGame && !ctl && !videoOff) try { yt.playVideo(); } catch (e) {} }, 300);
       },
     },
@@ -211,19 +216,83 @@ function applyVideoOff() {
 }
 ready.then(() => {
   onValue(ref(db, `rooms/${ROOM}/videoOff`), (s) => { const off = s.val() === true; if (off !== videoOff) { videoOff = off; applyVideoOff(); } }, () => {});
-  onValue(videoRef, (s) => {                                    /* 운영자가 '처음부터'를 누르면 시작 시각이 바뀌어요 */
+  onValue(videoRef, (s) => {                                    /* 지금 재생 곡이 바뀌거나, 운영자가 '처음부터'를 누르면 */
     const v = s.val();
-    if (v && v.id === VIDEO_ID && v.startAt && videoStart != null && v.startAt !== videoStart) { videoStart = v.startAt; ignoreSyncBefore = serverNow(); if (inGame) { syncVideo(); if (isHost) setTimeout(() => publishSync(), 1500); } }
+    if (!v || !v.id || !v.startAt) return;
+    const prev = curNow; curNow = v;
+    if (prev === null && videoStart == null) { curVideoId = v.id; return; }            /* 처음 읽을 때는 입장하면서 처리해요 */
+    const songChanged = v.id !== curVideoId || (v.qk || "") !== ((prev && prev.qk) || "");
+    if (songChanged) {
+      curVideoId = v.id; videoStart = v.startAt; ignoreSyncBefore = serverNow();
+      if (inGame) { applyVideo(); announceSong(v); }
+      for (const f of EXT.onNow) { try { f(v); } catch (e) {} }
+      checkQueueStart();
+    } else if (videoStart != null && v.startAt !== videoStart) {
+      videoStart = v.startAt; ignoreSyncBefore = serverNow();
+      if (inGame) { syncVideo(); if (isHost) setTimeout(publishSync, 1200); }
+    }
+  }, () => {});
+  onValue(queueRef, (s) => {                                    /* 예약 목록 */
+    const arr = [];
+    s.forEach((c) => { const v = c.val(); if (v && typeof v.s === "string") arr.push({ key: c.key, u: v.u, n: v.n, s: v.s, ti: v.ti, t: v.t || 0 }); });
+    arr.sort((a, b) => (a.key < b.key ? -1 : 1));
+    queueAll = arr;
+    for (const f of EXT.onQueue) { try { f(); } catch (e) {} }
+    checkQueueStart();
   }, () => {});
 }).catch(() => {});
 
 async function ensureVideoStart() {
   const res = await runTransaction(videoRef, (cur) => {
-    if (cur && cur.id === VIDEO_ID && cur.startAt) return cur;
-    return { id: VIDEO_ID, startAt: serverNow() };
+    if (cur && cur.id && cur.startAt) return cur;
+    return { id: VIDEO_ID, startAt: serverNow(), qk: "", bu: "", by: "", ti: "" };
   });
-  videoStart = res.snapshot.val().startAt;
+  const v = res.snapshot.val();
+  curNow = v; curVideoId = v.id; videoStart = v.startAt;
+  applyVideo();
 }
+/* 지금 곡을 화면에 맞춰요 (곡이 바뀌었으면 새로 불러오고, 아니면 위치만 맞춰요) */
+function applyVideo() {
+  if (!ytReady || videoStart == null) return;
+  if (loadedId !== curVideoId) {
+    loadedId = curVideoId;
+    try { yt.loadVideoById({ videoId: curVideoId, startSeconds: Math.max(0, (serverNow() - videoStart) / 1000) }); } catch (e) {}
+    setTimeout(() => { if (inGame) syncVideo(); }, 1500);
+  } else syncVideo();
+}
+function announceSong(v) {
+  if (v.qk) toast(`🎵 ${v.ti || "다음 곡"}${v.by ? " · 예약: " + v.by : ""}`);
+  else toast("🎵 예약된 곡이 끝났어요. 기본 영상을 틀어요");
+}
+/* 다음 곡으로: 지금 곡(prevQk)이 아직 그대로일 때만 한 명이 바꿔요 (여러 명이 동시에 눌러도 한 번만) */
+let advBusy = 0;
+const pendingQueue = () => { const qk = (curNow && curNow.qk) || ""; return queueAll.filter((it) => it.key > qk); };
+async function advanceSong(prevQk) {
+  if (Date.now() - advBusy < 2500) return;
+  advBusy = Date.now();
+  const pq = pendingQueue();
+  const next = pq.find((it) => (it.key > (prevQk || "")));
+  try {
+    await runTransaction(videoRef, (cur) => {
+      if (!cur || (cur.qk || "") !== (prevQk || "")) return;
+      if (next) return { id: next.s, startAt: serverNow(), qk: next.key, bu: next.u || "", by: next.n || "", ti: next.ti || "" };
+      if (!(cur.qk)) return;                                            /* 이미 기본 영상이면 그대로 */
+      return { id: VIDEO_ID, startAt: serverNow(), qk: "", bu: "", by: "", ti: "" };
+    });
+  } catch (e) { console.log("다음 곡 넘기기 실패", e); }
+}
+/* 기본 영상이 나오는 중에 예약이 들어오면 바로 그 곡부터 */
+function checkQueueStart() {
+  if (!inGame || !curNow || curNow.qk) return;
+  if (pendingQueue().length) setTimeout(() => { if (inGame && curNow && !curNow.qk && pendingQueue().length) advanceSong(""); }, 300 + Math.random() * 1200);
+}
+setInterval(() => {                                                 /* 예약 곡이 끝났는데 아무도 못 넘겼을 때 대비 (서버 시계 기준) */
+  if (!inGame || !ytReady || !curNow || !curNow.qk || videoStart == null || loadedId !== curVideoId) return;
+  try {
+    const dur = yt.getDuration();
+    if (dur > 5 && (serverNow() - videoStart) / 1000 >= dur + 1.5) advanceSong(curNow.qk);
+  } catch (e) {}
+}, 1000);
 /* 영상 기준: 지금 접속한 사람 중 가장 먼저 기준이 된 사람(기준자)의 재생 위치를 모두가 따라가요.
    기준자가 나가면 다른 사람이 이어받고, 기준자가 아무도 없으면 서버 시계(videoStart)로 맞춰요 */
 const syncRef = ref(db, `rooms/${ROOM}/sync`);
@@ -234,6 +303,7 @@ function expectedPos() {
   const dur = yt.getDuration();
   if (!dur) return null;
   const sec = hostFresh() ? hostSync.pos + (serverNow() - hostSync.at) / 1000 : (serverNow() - videoStart) / 1000;
+  if (curNow && curNow.qk) return Math.max(0, Math.min(sec, dur - 0.3));      /* 예약 곡은 반복하지 않아요 */
   return ((sec % dur) + dur) % dur;
 }
 function publishSync() {
@@ -504,7 +574,7 @@ if (SHOW_BAND_DUMMY) {
 }
 
 /* 확장 기능(별도 파일)이 끼어들 자리: 충돌 / 행동 버튼 / 폰 화면 */
-const EXT = { blockers: [], actions: [], onView: {}, onAdmin: [] };
+const EXT = { blockers: [], actions: [], onView: {}, onAdmin: [], onQueue: [], onNow: [] };
 
 /* ============ 8. 충돌 / 높이 ============ */
 /* ---- 티켓 부스 / 게이트 위치 (충돌 계산에도 같이 씀) ---- */
@@ -1116,6 +1186,7 @@ function showView(v) {
   PH.me.style.display = v === "me" ? "flex" : "none";
   PH.gb.style.display = v === "gb" ? "flex" : "none";
   PH.pg.style.display = v === "pg" ? "flex" : "none";
+  PH.sg.style.display = v === "sg" ? "flex" : "none";
   if (EXT.onView[v]) { try { EXT.onView[v](); } catch (e) { console.log("폰 화면 오류", e); } }
   if (v === "ticket") { tkOpen = null; renderTickets(); }
   if (v === "me") renderMe();
@@ -1304,7 +1375,7 @@ function buildPhone() {
 
   /* 홈 화면 */
   const home = mk("div", "flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:14px 10px;padding:22px 16px;background:linear-gradient(160deg,#cfe3ff,#f3e6ff);");
-  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["📝", "방명록", "gb"], ["📷", "사진첩", "pg"], ["🎵", "곡 예약", ""], ["🛍️", "상점", ""], ["👤", "내 정보", "me"]];
+  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["📝", "방명록", "gb"], ["📷", "사진첩", "pg"], ["🎵", "곡 예약", "sg"], ["🛍️", "상점", ""], ["👤", "내 정보", "me"]];
   apps.forEach(([ic, nm, go]) => {
     const a = mk("button", "width:60px;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:5px;");
     a.type = "button";
@@ -1356,6 +1427,8 @@ function buildPhone() {
   screen.appendChild(gbview);
   const pgview = mk("div", "flex:1;display:none;flex-direction:column;min-height:0;");
   screen.appendChild(pgview);
+  const sgview = mk("div", "flex:1;display:none;flex-direction:column;min-height:0;");
+  screen.appendChild(sgview);
 
   /* 아래 홈 바 */
   const homeBar = mk("div", "flex:none;height:20px;display:flex;align-items:center;justify-content:center;background:#fff;");
@@ -1366,7 +1439,7 @@ function buildPhone() {
 
   body.appendChild(screen); panel.appendChild(body);
   document.body.appendChild(panel);
-  Object.assign(PH, { panel, home, chat, list, input, count, ticket: tview, tlist, me: mview, gb: gbview, pg: pgview });
+  Object.assign(PH, { panel, home, chat, list, input, count, ticket: tview, tlist, me: mview, gb: gbview, pg: pgview, sg: sgview });
   btn.addEventListener("click", () => { phoneOpen ? closePhone() : openPhone(); });
 
   /* 들어가 있을 때만 버튼 보이기 */
@@ -1747,6 +1820,7 @@ $("enterBtn").addEventListener("click", async () => {
     $("viewBtn").textContent = firstPerson ? "1인칭" : "3인칭";
     $("ctlBtn").textContent = "화면 조작 OFF";
     try { await ensureVideoStart(); } catch (e) { videoStart = serverNow(); }
+    checkQueueStart();
     try { onDisconnect(myRef).remove(); } catch (e) {}
     sendState(true);
     syncVideo();
@@ -1899,7 +1973,10 @@ animate();
 /* ============ 13. 확장 기능 불러오기 (파일 하나 = 기능 하나) ============ */
 const EXT_CTX = {
   THREE, scene, camera, renderer, db, auth, ROOM, VIDEO_ID, EXT, PH, toast, me, ready, STAGE,
-  getVideoId: () => VIDEO_ID, getFxQuality: () => fxQuality,
+  getVideoId: () => curVideoId, getFxQuality: () => fxQuality,
+  getNow: () => curNow, getPendingQueue: pendingQueue, getOnlineCount: () => Object.keys(lastPlayers).length, queueRef, DEFAULT_VIDEO_ID: VIDEO_ID,
+  queueItemRef: (k) => ref(db, `rooms/${ROOM}/queue/${k}`),
+  skipSong: () => advanceSong((curNow && curNow.qk) || ""),
   getVideoTime: () => { try { return ytReady && yt.getPlayerState() === 1 ? yt.getCurrentTime() : null; } catch (e) { return null; } },
   serverNow, hasBad, LINK_RE, cleanName, cleanMsg, bindWarn,
   getMyId: () => myId, getMyName: () => myName, getInGame: () => inGame, getIsAdmin: () => isAdmin, isAdminUid: (u) => ADMINS.has(u),
@@ -1907,7 +1984,7 @@ const EXT_CTX = {
   ACCT_KEYS, needGate, markGateShown: () => { gateShown = true; }, gateDone: () => gateResolve(),
 };
 setTimeout(() => { const b = document.getElementById("boot"); if (b) b.remove(); }, 20000);   /* 안전장치: 로딩 화면이 남지 않게 */
-for (const f of ["./account.js", "./guestbook.js", "./photo.js", "./admin.js", "./effects.js"]) {
+for (const f of ["./account.js", "./guestbook.js", "./photo.js", "./admin.js", "./effects.js", "./jukebox.js"]) {
   import(f + "?t=" + Date.now()).then((m) => m.init(EXT_CTX)).catch((e) => {
     console.log("확장 기능 오류", f, e);
     if (f === "./effects.js") setTimeout(() => { if (isAdmin) toast("연출 파일(effects.js)을 못 불러왔어요: " + (e && e.message || e)); }, 4000);
