@@ -115,7 +115,7 @@ async function run(ctx) {
   const petalShape = new THREE.Shape();
   petalShape.moveTo(0, -0.2); petalShape.bezierCurveTo(0.22, -0.12, 0.26, 0.16, 0.07, 0.22);
   petalShape.lineTo(0, 0.15); petalShape.lineTo(-0.07, 0.22); petalShape.bezierCurveTo(-0.26, 0.16, -0.22, -0.12, 0, -0.2);
-  const petalGeo = new THREE.ShapeGeometry(petalShape); petalGeo.scale(1.5, 1.5, 1.5);
+  const petalGeo = new THREE.ShapeGeometry(petalShape); petalGeo.scale(1.0, 1.0, 1.0);
   const petals = makeSys(petalGeo, 600, [0xffc7d9, 0xffd6e4, 0xffb3cb, 0xffe0ea, 0xff9fbd],
     { spin: 3, burstN: 130, up: [6, 6], life: 9, fall: 1.1, sway: 1.3, swayAmp: 1.6, rainRate: 30, flutter: true });
 
