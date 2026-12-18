@@ -201,8 +201,8 @@ window.onYouTubeIframeAPIReady = () => {
         if (!inGame) return;
         if (ev.data === 0) {
           if (curNow && curNow.qk) {                                  /* 정말 곡이 끝났을 때만 다음 곡으로 (광고 끝은 무시) */
-            try { const ct = yt.getCurrentTime(), d = knownDur(); if (segB() > 0 ? ct >= segB() - 2 : (d >= 45 && ct >= d - 3)) advanceSong(curNow.qk); } catch (e) {}
-          } else syncVideo();
+            try { const ct = yt.getCurrentTime(), d = getDur(); if (segB() > 0 ? ct >= segB() - 2 : (d >= 45 && ct >= d - 3)) advanceSong(curNow.qk); } catch (e) {}
+          } else syncVideo(true);
         }
         if (ev.data === 2 && !ctl) setTimeout(() => { if (inGame && !ctl && !videoOff) try { yt.playVideo(); } catch (e) {} }, 300);
       },
@@ -218,7 +218,7 @@ offCover.textContent = "영상이 잠시 중단되었어요";
 videoBox.appendChild(offCover);
 function applyVideoOff() {
   offCover.style.display = videoOff ? "flex" : "none";
-  if (videoOff) { try { yt.pauseVideo(); } catch (e) {} } else syncVideo();
+  if (videoOff) { try { yt.pauseVideo(); } catch (e) {} } else syncVideo(true);
 }
 ready.then(() => {
   onValue(ref(db, `rooms/${ROOM}/videoOff`), (s) => { const off = s.val() === true; if (off !== videoOff) { videoOff = off; applyVideoOff(); } }, () => {});
@@ -229,13 +229,13 @@ ready.then(() => {
     if (prev === null && videoStart == null) { curVideoId = v.id; return; }            /* 처음 읽을 때는 입장하면서 처리해요 */
     const songChanged = v.id !== curVideoId || (v.qk || "") !== ((prev && prev.qk) || "");
     if (songChanged) {
-      curVideoId = v.id; videoStart = v.startAt; ignoreSyncBefore = serverNow();
+      curVideoId = v.id; videoStart = v.startAt;
       if (inGame) { applyVideo(); announceSong(v); }
       for (const f of EXT.onNow) { try { f(v); } catch (e) {} }
       checkQueueStart();
     } else if (videoStart != null && v.startAt !== videoStart) {
-      videoStart = v.startAt; ignoreSyncBefore = serverNow();
-      if (inGame) { syncVideo(); if (isHost) setTimeout(publishSync, 1200); }
+      videoStart = v.startAt;
+      if (inGame) syncVideo(true);
     }
   }, () => {});
   onValue(queueRef, (s) => {                                    /* 예약 목록 */
@@ -263,8 +263,8 @@ function applyVideo() {
   if (loadedId !== nowKey()) {
     loadedId = nowKey();
     try { yt.loadVideoById({ videoId: curVideoId, startSeconds: Math.max(0, segA() + (serverNow() - videoStart) / 1000 + 0.6) }); } catch (e) {}
-    setTimeout(() => { if (inGame) syncVideo(); }, 1500);
-  } else syncVideo();
+    setTimeout(() => { if (inGame) syncVideo(true); }, 1500);
+  } else syncVideo(true);
 }
 function announceSong(v) {
   if (v.qk) toast(`🎵 ${v.ti || "다음 곡"}${v.by ? " · 예약: " + v.by : ""}`);
@@ -297,7 +297,7 @@ setInterval(() => {                                                 /* 예약 �
   try {
     const b = segB(), el = (serverNow() - videoStart) / 1000;
     if (b > 0) { if (el >= b - segA() + 1.5) advanceSong(curNow.qk); }                                /* 구간 곡: 서버 시계로 끝을 정해요 */
-    else { const d = knownDur(); if (d >= 45 && segA() + el >= d + 3) advanceSong(curNow.qk); }      /* 전체 곡: 광고 길이를 곡 길이로 착각하지 않게, 곡 길이는 가장 길게 본 값만 써요 */
+    else { const d = getDur(); if (d >= 45 && segA() + el >= d + 3) advanceSong(curNow.qk); }      /* 전체 곡: 광고 길이를 곡 길이로 착각하지 않게, 곡 길이는 가장 길게 본 값만 써요 */
   } catch (e) {}
 }, 1000);
 /* 곡 길이 기억: 광고 중에는 짧은 길이가 나와서, 재생 중에 본 가장 긴 값만 믿어요 */
@@ -305,82 +305,53 @@ const durCache = {};
 const knownDur = () => durCache[curVideoId] || 0;
 setInterval(() => { try { if (ytReady && yt.getPlayerState() === 1) { const d = yt.getDuration(); if (d > (durCache[curVideoId] || 0)) durCache[curVideoId] = d; } } catch (e) {} }, 1000);
 const adNow = () => { try { const vd = yt.getVideoData && yt.getVideoData(); return !!(vd && vd.video_id && vd.video_id !== curVideoId); } catch (e) { return false; } };   /* 광고가 나오는 중이면 위치 맞추기를 쉬어요 */
-/* 영상 기준: 지금 접속한 사람 중 가장 먼저 기준이 된 사람(기준자)의 재생 위치를 모두가 따라가요.
-   기준자가 나가면 다른 사람이 이어받고, 기준자가 아무도 없으면 서버 시계(videoStart)로 맞춰요 */
-const syncRef = ref(db, `rooms/${ROOM}/sync`);
-let hostSync = null, isHost = false, claiming = false, ignoreSyncBefore = 0;
-const SYNC_FRESH = 15000;
-const hostFresh = () => hostSync && hostSync.at >= ignoreSyncBefore && serverNow() - hostSync.at <= SYNC_FRESH;
+/* ============ 영상 위치 맞추기 (정리판) ============
+   규칙 1) 기준은 하나: 곡이 시작된 시각(videoStart, 서버 시계)으로 "지금 나와야 할 위치"를 계산해요.
+   규칙 2) 위치를 옮기는 함수는 syncVideo 하나뿐이에요. 재생 중일 때는 1.5초 넘게 어긋났을 때만, 마지막으로 옮긴 지 4초가 지났을 때만 옮겨요.
+   규칙 3) 광고 중·버퍼링 중에는 건드리지 않아요.
+   규칙 4) 영상을 새로 불러오는 건 입장할 때와 곡이 바뀔 때뿐이에요 (불러올 때마다 광고가 붙어요).
+   규칙 5) 곡 길이는 songs.js 의 dur 를 먼저 믿고, 없으면 재생 중에 유튜브가 알려 준 가장 긴 값을 써요. */
+const durCfg = {};                                              /* songs.js 의 dur (초) */
+const toSecs = (v) => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const p = String(v).trim().split(":").map(Number); return p.some((x) => !isFinite(x)) ? 0 : p.reduce((a, x) => a * 60 + x, 0); };
+import("./songs.js?t=" + Date.now()).then((m) => { for (const s of (m.SONGS || [])) if (s.dur) durCfg[s.id] = toSecs(s.dur); }).catch(() => {});
+const getDur = () => durCfg[curVideoId] || knownDur() || 0;
 function expectedPos() {
-  const dur = Math.max(yt.getDuration(), knownDur());
-  if (!dur || (dur < 45 && curNow && curNow.qk && !segB()) || (segB() > 0 && dur < segB() - 1)) return null;                     /* 아직 곡 길이를 모르거나 광고 중이면 위치를 정하지 않아요 */
-  /* 위치는 항상 서버 시계 기준이에요 (기준자 위치를 따르면, 기준자가 광고를 보거나 멈췄을 때 모두가 같이 처음으로 끌려가요) */
+  const dur = getDur();
   const sec = segA() + (serverNow() - videoStart) / 1000;
-  if (curNow && curNow.qk) { const top = segB() > 0 ? Math.min(segB(), dur) : dur; return Math.max(segA(), Math.min(sec, top - 0.3)); }      /* 예약 곡은 반복하지 않아요 */
+  if (curNow && curNow.qk) {                                     /* 예약 곡: 반복 없이 끝에서 멈춰요 (길이를 몰라도 위치는 계산돼요) */
+    const top = segB() > 0 ? (dur ? Math.min(segB(), dur) : segB()) : (dur || Infinity);
+    return Math.max(segA(), Math.min(sec, top - 0.3));
+  }
+  if (!dur) return null;                                         /* 기본 영상은 반복해야 해서 길이를 알아야 해요 */
   return ((sec % dur) + dur) % dur;
 }
-function publishSync() {
-  if (!isHost || !inGame || !ytReady || videoOff || adNow()) return;
-  try {
-    const pos = yt.getPlayerState() === 1 ? yt.getCurrentTime() : null;
-    if (pos == null) return;
-    set(syncRef, { host: myId, pos, at: serverNow() }).catch(() => {});
-  } catch (e) {}
-}
-async function tryClaim() {
-  if (claiming || !inGame || !ytReady || videoOff || videoStart == null || !myId) return;
-  try { if (yt.getPlayerState() !== 1) return; } catch (e) { return; }
-  claiming = true;
-  try {
-    const pos = yt.getCurrentTime();
-    const res = await runTransaction(syncRef, (cur) => {
-      if (cur && cur.host && serverNow() - cur.at <= SYNC_FRESH) return;
-      return { host: myId, pos, at: serverNow() };
-    });
-    if (res.committed) { try { onDisconnect(syncRef).remove(); } catch (e) {} }
-  } catch (e) {}
-  claiming = false;
-}
-ready.then(() => {
-  onValue(syncRef, (s) => {
-    hostSync = s.val();
-    isHost = !!(hostSync && hostSync.host === myId);
-    if (!inGame) return;
-    if (!hostSync) { setTimeout(tryClaim, 300 + Math.random() * 1200); return; }
-    if (!isHost) {                                              /* 기준자와 1.5초 넘게 차이 나면 맞춰요 */
-      try { const p = expectedPos(); if (p != null && yt.getPlayerState() === 1 && Math.abs(yt.getCurrentTime() - p) > 1.2) syncVideo(); } catch (e) {}
-    }
-  }, () => {});
-}).catch(() => {});
-const SEEK_LEAD = 0.4;
-function syncVideo() {
+const SEEK_LEAD = 0.4;                                           /* 위치를 옮기는 데 걸리는 시간만큼 조금 앞으로 가요 */
+let lastSeekAt = 0;
+function syncVideo(force) {
   if (videoOff || !ytReady || videoStart == null) return;
-  if (loadedId !== nowKey()) { applyVideo(); return; }
-  if (adNow()) return;                  /* 화면에 틀어진 영상이 지금 곡과 다르면 지금 곡을 새로 불러와요 */
+  if (loadedId !== nowKey()) { applyVideo(); return; }           /* 화면에 틀어진 영상이 지금 곡과 다르면 지금 곡을 새로 불러와요 */
+  if (adNow()) return;
   const p = expectedPos();
-  if (p == null) { try { yt.playVideo(); } catch (e) {} return; }              /* 곡 길이를 아직 모르면 일단 재생해서 길이부터 알아내요 */
+  if (p == null) { try { yt.playVideo(); } catch (e) {} return; }   /* 길이를 아직 모르면 일단 재생해서 알아내요 */
+  const now = Date.now();
   try {
     const st = yt.getPlayerState();
-    if (st === -1 || st === 5) yt.loadVideoById({ videoId: curVideoId, startSeconds: p + SEEK_LEAD });   /* 아직 시작 전이면 "지금 위치"에서 바로 시작하게 새로 불러와요 */
-    else { yt.seekTo(p + SEEK_LEAD, true); yt.playVideo(); }
-  } catch (e) {}      /* 이동하는 데 걸리는 시간만큼 조금 앞으로 가요 */
+    if (!force) {
+      if (now - lastSeekAt < 4000) return;
+      if (st === 3) return;                                      /* 버퍼링 중 */
+      if (st === 1 && Math.abs(yt.getCurrentTime() - p) <= 1.5) return;
+    }
+    lastSeekAt = now;
+    yt.seekTo(p + SEEK_LEAD, true); yt.playVideo();
+  } catch (e) {}
 }
-setInterval(() => {                                             /* 5초마다: 기준자는 자기 위치를 알리고, 기준자가 없으면 내가 기준자가 돼요 */
-  if (!inGame || !ytReady || videoStart == null) return;
-  if (isHost) publishSync();
-  else if (!hostFresh()) tryClaim();
-}, 5000);
-setInterval(() => {
+setInterval(() => {                                              /* 2초마다 확인 */
   if (!inGame || !ytReady || videoStart == null || ctl) return;
   try {
-    const st = yt.getPlayerState(), p = expectedPos();
-    if (p == null) return;
-    if (st === 1) { if (Math.abs(yt.getCurrentTime() - p) > 1.2) syncVideo(); }                 /* 1.2초 넘게 차이 나면 맞춰요 (2초마다 확인) */
+    const st = yt.getPlayerState();
+    if ([-1, 0, 2, 5].includes(st)) { if (Date.now() - lastSeekAt > 2500) syncVideo(true); }   /* 멈춰 있거나 시작 전이면 다시 재생 */
+    else syncVideo(false);
   } catch (e) {}
-}, 2000);
-setInterval(() => {
-  if (!inGame || !ytReady || videoStart == null || ctl) return;
-  try { const st = yt.getPlayerState(); if ([-1, 0, 2, 5].includes(st)) syncVideo(); } catch (e) {}
 }, 2000);
 
 /* 화면 조작 모드 */
@@ -391,11 +362,11 @@ function setCtl(on) {
   $("ctlBtn").textContent = on ? "화면 조작 ON" : "화면 조작 OFF";
   clearTimeout(ctlTimer);
   if (on) ctlTimer = setTimeout(() => setCtl(false), 60000);
-  else syncVideo();
+  else syncVideo(true);
 }
 $("ctlBtn").addEventListener("click", () => setCtl(!ctl));
 $("syncBtn").textContent = "영상 새로고침";                          /* 이름만 바꿨어요 (보이는 시점은 그대로) */
-$("syncBtn").addEventListener("click", () => syncVideo());
+$("syncBtn").addEventListener("click", () => syncVideo(true));
 
 /* 디버그 */
 let dbg = null;
@@ -406,9 +377,9 @@ if (SHOW_DEBUG) {
   setInterval(() => {
     let st = "-", diff = "-";
     try {
-      if (ytReady) { st = yt.getPlayerState(); const p = videoStart == null ? null : expectedPos(); if (p != null) diff = (yt.getCurrentTime() - p).toFixed(1); }
+      if (ytReady) { st = yt.getPlayerState(); const p = videoStart == null ? null : expectedPos(); if (p != null) { const ct = yt.getCurrentTime(); diff = (ct - p).toFixed(1) + ` (현재 ${ct.toFixed(0)}s / 예상 ${p.toFixed(0)}s)`; } }
     } catch (e) {}
-    dbg.textContent = `영상 ${_shown ? "표시" : "숨김(뒤쪽)"} | 상태 ${st} | 차이 ${diff}`;
+    dbg.textContent = `영상 ${_shown ? "표시" : "숨김(뒤쪽)"} | 상태 ${st} | 차이 ${diff}${adNow() ? " | 광고" : ""}`;
   }, 500);
 }
 
@@ -1843,8 +1814,7 @@ $("enterBtn").addEventListener("click", async () => {
     checkQueueStart();
     try { onDisconnect(myRef).remove(); } catch (e) {}
     sendState(true);
-    syncVideo();
-    setTimeout(tryClaim, 2500);                                 /* 영상이 나오기 시작하면 기준자 확인 */
+    syncVideo(true);
     applyPlayers(lastPlayers);
   } finally {
     entering = false;
@@ -1852,7 +1822,6 @@ $("enterBtn").addEventListener("click", async () => {
 });
 $("exitBtn").addEventListener("click", () => {
   inGame = false;
-  if (isHost) { remove(syncRef).catch(() => {}); isHost = false; }   /* 기준자가 나가면 다음 사람이 이어받아요 */
   setCtl(false);
   try { yt && yt.pauseVideo(); } catch (e) {}
   if (myRef) remove(myRef).catch(() => {});
