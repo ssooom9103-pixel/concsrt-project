@@ -345,12 +345,13 @@ export function buildExterior(THREE, scene, P) {
       tex.needsUpdate = true;
     };
     paint(); setInterval(paint, 500);
+    const syS = sy - 1.8;                                                      // 옆 화면 높이: 아래로 내릴 만큼 (숫자 키우면 더 내려가요)
     const xS = 16.3 + pw / 2;                                                  // 큰 기둥 바로 바깥
     for (const s of [-1, 1]) {
-      const grp = new THREE.Group(); grp.position.set(s * xS, sy, sz - 0.1); scene.add(grp);
+      const grp = new THREE.Group(); grp.position.set(s * xS, syS, sz - 0.1); scene.add(grp);
       box(grp, 0, 0, -0.15, pw + 0.3, ph + 0.3, 0.3, 0x2a2530);                // 얇은 어두운 테두리
       const p = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), basic({ map: tex })); p.position.z = 0.02; grp.add(p);
-      const bot = sy - ph / 2 - 0.15;                                          // 화면 아래 받침 (무대 바닥까지)
+      const bot = syS - ph / 2 - 0.15;                                          // 화면 아래 받침 (무대 바닥까지)
       box(scene, s * xS, bot / 2, sz - 0.4, pw + 0.3, bot, 1.4, 0x3a2f2a);
     }
   });
