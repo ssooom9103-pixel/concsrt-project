@@ -345,6 +345,7 @@ ready.then(() => {
 }).catch(() => {});
 function syncVideo() {
   if (videoOff || !ytReady || videoStart == null) return;
+  if (loadedId !== nowKey()) { applyVideo(); return; }                  /* 화면에 틀어진 영상이 지금 곡과 다르면 지금 곡을 새로 불러와요 */
   const p = expectedPos();
   if (p == null) return;
   try { yt.seekTo(p, true); yt.playVideo(); } catch (e) {}
