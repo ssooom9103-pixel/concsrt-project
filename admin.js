@@ -27,12 +27,13 @@ export function init(ctx) {
       foot.appendChild(el("div", "font:700 13px sans-serif;color:#c22;margin-bottom:8px;", "운영자 모드"));
       const row = el("div", "display:flex;gap:8px;flex-wrap:wrap;");
       row.appendChild(mkBtn("영상 처음부터", "background:#eaf1ff;color:#2a5bd7;", async () => {
-        try { await set(videoRef, { id: ctx.VIDEO_ID, startAt: ctx.serverNow() }); toast("영상을 처음부터 다시 시작했어요"); }
+        try { await set(videoRef, { ...(ctx.getNow() || { id: ctx.VIDEO_ID, qk: "", bu: "", by: "", ti: "" }), startAt: ctx.serverNow() }); toast("지금 곡을 처음부터 다시 시작했어요"); }
         catch (e) { toast("실패했어요 (Firebase 규칙 확인 필요)"); console.log(e); }
       }));
+      row.appendChild(mkBtn("다음 곡으로", "background:#fff4d6;color:#a86a00;", () => { try { ctx.skipSong(); toast("다음 곡으로 넘겨요"); } catch (e) { toast("실패했어요"); } }));
       row.appendChild(mkBtn(videoOff ? "영상 다시 켜기" : "영상 끄기", videoOff ? "background:#e6f7ea;color:#1b7a3a;" : "background:#ffe3e3;color:#c22;", async () => {
         try {
-          if (videoOff) { await set(videoRef, { id: ctx.VIDEO_ID, startAt: ctx.serverNow() }); await set(offRef, false); toast("영상을 다시 켰어요"); }
+          if (videoOff) { await set(videoRef, { ...(ctx.getNow() || { id: ctx.VIDEO_ID, qk: "", bu: "", by: "", ti: "" }), startAt: ctx.serverNow() }); await set(offRef, false); toast("영상을 다시 켰어요"); }
           else { await set(offRef, true); toast("영상을 껐어요"); }
         } catch (e) { toast("실패했어요 (Firebase 규칙 확인 필요)"); console.log(e); }
       }));
