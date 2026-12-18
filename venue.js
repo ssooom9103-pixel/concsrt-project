@@ -31,7 +31,7 @@ const WOOD = 0xb98a5a, WOOD_D = 0x7a5434, WOOD_L = 0xd9b27c, CREAM = 0xfff3d6;
 const WARM = 0xffd978;
 
 export function buildExterior(THREE, scene, P) {
-  const { R_WALL, WALL_H, GATE, R_MAX, MAIN, RUNWAY, TBAR, SCREEN_W, SCREEN_H, SCREEN_POS, getMe } = P;
+  const { R_WALL, WALL_H, GATE, R_MAX, MAIN, RUNWAY, TBAR, SCREEN_W, SCREEN_H, SCREEN_POS, getMe, STAGE } = P;
   const solids = [];                       // 통과 못 하는 것들 (원 또는 회전 상자)
   const anims = [];                        // 매 프레임 움직이는 것들
   const step = (name, fn) => { try { fn(); } catch (e) { console.log("풍경 오류:", name, e); } };
@@ -345,7 +345,7 @@ export function buildExterior(THREE, scene, P) {
       tex.needsUpdate = true;
     };
     paint(); setInterval(paint, 500);
-    const syS = sy - 1.4;                                                      // 옆 화면 높이: 아래로 내릴 만큼 (숫자 키우면 더 내려가요)
+    const syS = sy - 1.8;                                                      // 옆 화면 높이: 아래로 내릴 만큼 (숫자 키우면 더 내려가요)
     const xS = 16.3 + pw / 2;                                                  // 큰 기둥 바로 바깥
     for (const s of [-1, 1]) {
       const grp = new THREE.Group(); grp.position.set(s * xS, syS, sz - 0.1); scene.add(grp);
@@ -453,24 +453,41 @@ export function buildExterior(THREE, scene, P) {
         lens.rotation.x = Math.PI / 2; lens.position.set(x, 20.59, z); scene.add(lens);
       }
     }
-    // 노란 십자 빛줄기 (설정은 맨 위 LIGHT)
-    if (LIGHT.on && LIGHT.count > 0) {
-      const beamMat = basic({ color: LIGHT.color, transparent: true, opacity: LIGHT.opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
-      const beams = [], n = LIGHT.count;
-      for (let i = 0; i < n; i++) {
-        const g = new THREE.Group(); g.position.set(n > 1 ? -18 + i * 36 / (n - 1) : 0, 20.6, Z_BACK + 6);
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(LIGHT.width, LIGHT.length, 14, 1, true), beamMat);
-        cone.position.y = -LIGHT.length / 2;                                // 뾰족한 끝이 조명 쪽
-        g.add(cone); scene.add(g); beams.push(g);
-      }
-      anims.push((t) => {
-        beams.forEach((g, i) => {
-          const dir = i % 2 ? 1 : -1, sp = LIGHT.speed;
-          g.rotation.z = dir * (0.35 + Math.sin(t * sp + i) * LIGHT.swing);
-          g.rotation.x = LIGHT.tilt + Math.cos(t * sp * 0.8 + i * 0.7) * LIGHT.swing * 0.8;
-        });
-      });
+    // 노란 십자 빛줄기 — 기본값은 맨 위 LIGHT, 영상 연출(effects.js)이 STAGE.lights.set(...)으로 바꿔요
+    const NB = Math.max(LIGHT.count, 10);
+    const L = { on: LIGHT.on, count: LIGHT.count, color: LIGHT.color, colors: null, rainbow: false, opacity: LIGHT.opacity,
+      speed: LIGHT.speed, swing: LIGHT.swing, tilt: LIGHT.tilt, strobe: 0, fan: false };
+    const beams = [];
+    for (let i = 0; i < NB; i++) {
+      const g = new THREE.Group(); g.position.set(NB > 1 ? -18 + i * 36 / (NB - 1) : 0, 20.6, Z_BACK + 6);
+      const mt = basic({ color: LIGHT.color, transparent: true, opacity: LIGHT.opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      const cone = new THREE.Mesh(new THREE.ConeGeometry(LIGHT.width, LIGHT.length, 14, 1, true), mt);
+      cone.position.y = -LIGHT.length / 2;                                // 뾰족한 끝이 조명 쪽
+      g.add(cone); scene.add(g); beams.push({ g, mt });
     }
+    const tmp = new THREE.Color();
+    anims.push((t) => {
+      beams.forEach(({ g, mt }, i) => {
+        const show = L.on && i < Math.min(L.count, NB);
+        g.visible = show;
+        if (!show) return;
+        const dir = i % 2 ? 1 : -1, sp = L.speed;
+        if (L.fan) {
+          g.rotation.z = (i - (NB - 1) / 2) * 0.1 + Math.sin(t * sp + i) * L.swing * 0.3;
+          g.rotation.x = L.tilt;
+        } else {
+          g.rotation.z = dir * (0.35 + Math.sin(t * sp + i) * L.swing);
+          g.rotation.x = L.tilt + Math.cos(t * sp * 0.8 + i * 0.7) * L.swing * 0.8;
+        }
+        if (L.rainbow) mt.color.setHSL(((t * 0.08 + i / NB) % 1), 0.85, 0.7);
+        else if (L.colors && L.colors.length) mt.color.setHex(L.colors[i % L.colors.length]);
+        else mt.color.setHex(L.color);
+        let op = L.opacity;
+        if (L.strobe > 0) op *= (Math.sin(t * L.strobe * Math.PI * 2 + i) > 0 ? 1.6 : 0.15);
+        mt.opacity = op;
+      });
+    });
+    if (STAGE) STAGE.lights = { set: (c) => { Object.assign(L, c); }, get: () => L };
   });
 
   /* ============================================================
@@ -668,6 +685,8 @@ export function buildExterior(THREE, scene, P) {
     }
     fl.frustumCulled = false; if (fl.instanceColor) fl.instanceColor.needsUpdate = true; scene.add(fl);
   });
+
+  if (STAGE) STAGE.info = { Z_BACK, Z_FRONT, TOP, MAIN, roofY, R_WALL, R_MAX };
 
   /* ---------- 통과 못 하게 막기 + 움직이는 것들 ---------- */
   const PR = 0.5;   // 캐릭터 크기
