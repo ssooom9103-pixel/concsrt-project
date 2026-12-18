@@ -243,7 +243,7 @@ export function buildExterior(THREE, scene, P) {
   /* ============================================================
      무대
      ============================================================ */
-  const SAG = 5, HALF = 30, PEAK = 25;
+  const SAG = 5, HALF = 25, PEAK = 25;
   const RR = (HALF * HALF + SAG * SAG) / (2 * SAG);                   // 지붕 곡률 반지름
   const CY = PEAK - RR;                                               // 곡선의 중심 높이
   const roofY = (x) => CY + Math.sqrt(Math.max(0, RR * RR - x * x));  // x 위치의 지붕 높이
@@ -316,7 +316,7 @@ export function buildExterior(THREE, scene, P) {
   step("화면", () => {
     const [sx, sy, sz] = SCREEN_POS;
     // 뒤 판 (화면 뒤에 보이는 어두운 나무)
-    box(scene, 0, TOP + 11.2, Z_BACK - 1.0, HALF * 2 + 0.6, 22.4, 0.5, 0x4a3a2c);
+    box(scene, 0, TOP + 11.2, Z_BACK - 1.0, 47.6, 22.4, 0.5, 0x6b4f35);
     // 큰 화면 검은 바탕 + 나무 테두리 (영상은 script.js 의 구멍에 비쳐요)
     const dark = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W + 0.6, SCREEN_H + 0.6), basic({ color: 0x050505 }));
     dark.position.set(sx, sy, sz - 0.05); scene.add(dark);
@@ -325,7 +325,7 @@ export function buildExterior(THREE, scene, P) {
     box(scene, sx, sy - SCREEN_H / 2 - 0.3 - bw / 2, sz - 0.1, SCREEN_W + 0.6 + bw * 2, bw, 0.7, WOOD_L);
     for (const s of [-1, 1]) box(scene, sx + s * (SCREEN_W / 2 + 0.3 + bw / 2), sy, sz - 0.1, bw, SCREEN_H + 0.6 + bw * 2, 0.7, WOOD_L);
     // 옆 화면 2개: 영상 대신 부드럽게 변하는 무늬 (안쪽으로 살짝 기울어요)
-    const pw = 8, ph = 13.5, CWD = 160, CHT = 270;                           // 옆 화면: 큰 화면보다 작은 직사각형
+    const pw = 6.2, ph = 15, CWD = 160, CHT = 270;                           // 옆 화면: 큰 화면보다 작은 직사각형
     const c = document.createElement("canvas"); c.width = CWD; c.height = CHT;
     const g = c.getContext("2d");
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
@@ -341,13 +341,13 @@ export function buildExterior(THREE, scene, P) {
       tex.needsUpdate = true;
     };
     paint(); setInterval(paint, 500);
-    const xS = 17.4 + pw / 2;                                                  // 큰 기둥 바로 바깥
+    const xS = 16.3 + pw / 2;                                                  // 큰 기둥 바로 바깥
     for (const s of [-1, 1]) {
       const grp = new THREE.Group(); grp.position.set(s * xS, sy, sz - 0.1); scene.add(grp);
       box(grp, 0, 0, -0.15, pw + 0.3, ph + 0.3, 0.3, 0x2a2530);                // 얇은 어두운 테두리
       const p = new THREE.Mesh(new THREE.PlaneGeometry(pw, ph), basic({ map: tex })); p.position.z = 0.02; grp.add(p);
       const bot = sy - ph / 2 - 0.15;                                          // 화면 아래 받침 (무대 바닥까지)
-      box(scene, s * xS, (TOP + bot) / 2, sz - 0.4, pw + 0.3, bot - TOP, 1.4, 0x3a2f2a);
+      box(scene, s * xS, bot / 2, sz - 0.4, pw + 0.3, bot, 1.4, 0x3a2f2a);
     }
   });
 
@@ -362,8 +362,8 @@ export function buildExterior(THREE, scene, P) {
     };
     for (const s of [-1, 1]) {
       pillar(s * 15.5, Z_BACK + 0.9, 1.4);                              // 큰 화면 양옆 굵은 기둥
-      pillar(s * 26.4, Z_FRONT - 0.6, 1.0);                             // 앞쪽 모서리 기둥
-      pillar(s * 27.4, Z_BACK + 0.9, 1.2);                              // 바깥 기둥 (땅까지)
+      pillar(s * 20.2, Z_FRONT - 0.6, 1.0);                             // 앞쪽 모서리 기둥
+      pillar(s * 23.2, Z_BACK + 0.9, 1.0);                              // 바깥 기둥 (땅까지)
     }
     // 스피커 줄 (기둥 바깥쪽에 매달림)
     const spk = basic({ color: 0x3f3b46 }), grill = basic({ color: 0x6f6a78 });
