@@ -190,8 +190,8 @@ export function buildExterior(THREE, scene, P) {
         g.fillRect(c * 64 + (r % 2) * 32 + 2, r * 32 + 2, 60, 28);
       }
     }, [3, 8]);
-    const path = new THREE.Mesh(new THREE.PlaneGeometry(14, 80), lay(basic({ map: brick })));
-    path.rotation.x = -Math.PI / 2; path.position.set(0, 0.06, R_WALL + 40); scene.add(path);
+    const path = new THREE.Mesh(new THREE.PlaneGeometry(14, R_MAX - R_WALL + 6), lay(basic({ map: brick })));
+    path.rotation.x = -Math.PI / 2; path.position.set(0, 0.06, R_WALL + (R_MAX - R_WALL + 6) / 2); scene.add(path);
     const inner = new THREE.Mesh(new THREE.PlaneGeometry(14, 24), lay(basic({ map: brick })));   // 문 안쪽
     inner.rotation.x = -Math.PI / 2; inner.position.set(0, 0.06, R_WALL - 12); scene.add(inner);
 
@@ -326,7 +326,7 @@ export function buildExterior(THREE, scene, P) {
   step("화면", () => {
     const [sx, sy, sz] = SCREEN_POS;
     // 뒤 판 (화면 뒤에 보이는 어두운 나무)
-    box(scene, 0, TOP + 11.2, Z_BACK - 0.55, HALF * 2 + 0.6, 22.4, 0.5, 0x4a3a2c);
+    box(scene, 0, TOP + 11.2, Z_BACK - 1.0, HALF * 2 + 0.6, 22.4, 0.5, 0x4a3a2c);
     // 큰 화면 검은 바탕 + 나무 테두리 (영상은 script.js 의 구멍에 비쳐요)
     const dark = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W + 0.6, SCREEN_H + 0.6), basic({ color: 0x050505 }));
     dark.position.set(sx, sy, sz - 0.05); scene.add(dark);
@@ -495,7 +495,7 @@ export function buildExterior(THREE, scene, P) {
         g.strokeStyle = "#a9794a"; g.lineWidth = 2; g.stroke();
       }
       g.fillStyle = "#a9794a"; g.fillRect(0, 50, w, 6); g.fillRect(0, 96, w, 6);
-    }, [96, 1]);
+    }, [Math.round(R_WALL * 1.55), 1]);
     const fence = new THREE.Mesh(
       new THREE.CylinderGeometry(R_WALL + 0.2, R_WALL + 0.2, WALL_H, 192, 1, true, GATE, Math.PI * 2 - 2 * GATE),
       basic({ map: tex, transparent: true, alphaTest: 0.5, side: THREE.DoubleSide }));
@@ -575,7 +575,7 @@ export function buildExterior(THREE, scene, P) {
   });
 
   /* ---------- 가로등 ---------- */
-  const LAMPS = [[-48, 92], [48, 92], [-68, 112], [68, 112]];
+  const LAMPS = [[-38, 78], [38, 78], [-52, 96], [52, 96]];
   step("가로등", () => {
     for (const [x, z] of LAMPS) {
       box(scene, x, 3.5, z, 0.3, 7, 0.3, WOOD_D);
@@ -587,7 +587,7 @@ export function buildExterior(THREE, scene, P) {
   });
 
   /* ---------- 무지개 문 (지난번 초승달 자리) ---------- */
-  const ARCH = { th: -0.95, r: 88 };
+  const ARCH = { th: -0.95, r: 78 };
   step("무지개 조형물", () => {
     const cols = [0xff8a8a, 0xffb870, 0xffe88a, 0x9ee38f, 0x8cc8ff, 0xb69cff];
     const g = new THREE.Group();
@@ -608,7 +608,7 @@ export function buildExterior(THREE, scene, P) {
 
   /* ---------- 포토존 ---------- */
   step("포토존", () => {
-    const g = new THREE.Group(); g.position.set(-32, 0, 80); g.rotation.y = 0.45; scene.add(g);
+    const g = new THREE.Group(); g.position.set(-28, 0, 68); g.rotation.y = 0.45; scene.add(g);
     box(g, 0, 0.15, 0, 9, 0.3, 3, WOOD_L);
     const frame = box(g, 0, 3.0, 0, 8.6, 5.2, 0.35, WOOD); frame.rotation.x = -0.08;
     const img = new THREE.Mesh(new THREE.PlaneGeometry(8.0, 4.5), slotMat("photo"));
@@ -616,7 +616,7 @@ export function buildExterior(THREE, scene, P) {
     const disc = new THREE.Mesh(new THREE.CylinderGeometry(1.8, 1.8, 0.3, 32), basic({ color: CREAM }));
     disc.position.set(0, 0.15, 3.8); g.add(disc);
     box(g, 5.6, 1.0, 2.6, 0.15, 2.0, 0.15, WOOD_D);
-    solids.push({ x: -32, z: 80, rot: 0.45, hx: 5, hz: 2 });
+    solids.push({ x: -28, z: 68, rot: 0.45, hx: 5, hz: 2 });
     const s = new THREE.Mesh(new THREE.PlaneGeometry(1.4, 1.9), slotMat("ticket"));
     s.position.set(5.6, 2.4, 2.7); g.add(s);
     // 꽃 장식
@@ -632,13 +632,13 @@ export function buildExterior(THREE, scene, P) {
     let tries = 0;
     const far = (x, z, px, pz, d) => Math.hypot(x - px, z - pz) < d;
     while (spots.length < 46 && tries++ < 8000) {
-      const th = rnd() * Math.PI * 2, r = 76 + rnd() * 58;
+      const th = rnd() * Math.PI * 2, r = R_WALL + 14 + rnd() * (R_MAX - R_WALL - 22);
       const x = r * Math.sin(th), z = r * Math.cos(th);
-      if (Math.abs(x) < 13 && z > 50) continue;                             // 입구로 가는 길
-      if (Math.abs(x) < 16 && z > 90 && z < 116) continue;                   // 처음 서는 곳
+      if (Math.abs(x) < 13 && z > R_WALL - 12) continue;                      // 입구로 가는 길
+      if (Math.abs(x) < 16 && z > 76 && z < 102) continue;                    // 처음 서는 곳
       if (LAMPS.some(([lx, lz]) => far(x, z, lx, lz, 9))) continue;
       if (far(x, z, ARCH.r * Math.sin(ARCH.th), ARCH.r * Math.cos(ARCH.th), 17)) continue;
-      if (far(x, z, -32, 80, 14) || far(x, z, 26, 82, 10) || far(x, z, -14, 102, 10)) continue;
+      if (far(x, z, -28, 68, 14) || far(x, z, 22, 70, 10) || far(x, z, -14, 90, 10)) continue;
       if (spots.some(([sx, sz]) => far(x, z, sx, sz, 14))) continue;
       spots.push([x, z]);
     }
@@ -669,9 +669,9 @@ export function buildExterior(THREE, scene, P) {
     const F = 360, fl = new THREE.InstancedMesh(new THREE.SphereGeometry(0.2, 6, 5), basic({ color: 0xffffff }), F);
     let n = 0; const cc = new THREE.Color();
     while (n < F) {
-      const th = rnd() * Math.PI * 2, r = 70 + rnd() * 66;
+      const th = rnd() * Math.PI * 2, r = R_WALL + 8 + rnd() * (R_MAX - R_WALL - 12);
       const x = r * Math.sin(th), z = r * Math.cos(th);
-      if (Math.abs(x) < 8 && z > 50) continue;
+      if (Math.abs(x) < 8 && z > R_WALL - 12) continue;
       m4.compose(new THREE.Vector3(x, 0.18, z), q, new THREE.Vector3(1, 1, 1)); fl.setMatrixAt(n, m4);
       cc.setHex([0xff9bb5, 0xffe08a, 0xffffff, 0xc9a7ff][n % 4]); fl.setColorAt(n, cc); n++;
     }
