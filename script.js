@@ -27,16 +27,10 @@ const BAND = [
 ];
 const WALK_SPEED = 0.10, RUN_SPEED = 0.20;   /* 1프레임(60fps)당 m */
 
-/* ============ 2. 공연장 치수 (1칸 = 1m, 실제 비율 기준) ============ */
-/* 실제: 건축면적 14,016㎡(지름 약 134m), 지상3층·지하1층, 좌석 14,594석. 높이·무대 크기는 사진으로 추정한 값 */
-/* 높이 기준: 0m = 건물 밖 땅 = 입구 = 복도. 스탠딩 바닥과 2층 객석은 땅보다 아래에 있어요 */
-const LOW = { r0: 32, rows: 15, depth: 0.8, rise: 0.41 };        /* 2층 객석 (스탠딩 바닥에서 복도까지 올라감) */
-const FLOOR_Y = -LOW.rows * LOW.rise;                            /* 스탠딩 바닥 높이 (약 -6.15m) */
-const R_FLOOR = LOW.r0;                                          /* 스탠딩 바닥 반지름 */
-const LOW_END = LOW.r0 + LOW.rows * LOW.depth;                   /* 2층 끝 = 복도 시작 (44m) */
-const UP = { r0: 50, rows: 13, depth: 0.85, rise: 0.5 };         /* 3층 객석 (복도에서 위로 올라감) */
-const UP_END = UP.r0 + UP.rows * UP.depth, UP_TOP = UP.rows * UP.rise;
-const R_WALL = 62, WALL_H = 20, DOME_H = 10;
+/* ============ 2. 공연장 치수 (1칸 = 1m) ============ */
+/* 루시 아일랜드: 잔디 섬 위의 야외 무대. 무대/화면 크기는 예전 그대로예요. 땅 높이는 0m */
+const FLOOR_Y = 0;
+const R_WALL = 62, WALL_H = 3;                                   /* R_WALL = 공연장 울타리 반지름, WALL_H = 울타리 높이 */
 const GATE = 0.1, STEP_UP = 0.6, R_MAX = 140;
 const MAIN = { cx: 0, cz: -30, hw: 21, hd: 6, top: FLOOR_Y + 1.6 };      /* 메인 무대 42m x 12m, 높이 1.6m */
 const RUNWAY = { cx: 0, cz: -8, hw: 3.5, hd: 16, top: FLOOR_Y + 1.5 };   /* 돌출무대(런웨이) 7m x 32m */
@@ -135,183 +129,13 @@ function box(cx, cy, cz, w, h, d, c) {
   m.position.set(cx, cy, cz); scene.add(m); return m;
 }
 
-/* 바닥 (실내는 어둡게) */
-{
-  const g1 = new THREE.Mesh(new THREE.RingGeometry(R_WALL - 0.1, 380, 96), mat(0xcfe3bd));
-  g1.rotation.x = -Math.PI / 2; g1.position.y = -0.02; scene.add(g1);
-  const g2 = new THREE.Mesh(new THREE.CircleGeometry(R_WALL, 64), mat(0x50535b));   /* 무대 뒤 바닥 */
-  g2.rotation.x = -Math.PI / 2; g2.position.y = FLOOR_Y - 0.01; scene.add(g2);
-  const g3 = new THREE.Mesh(new THREE.CircleGeometry(R_FLOOR, 64), mat(0x3f424a));  /* 스탠딩 바닥 */
-  g3.rotation.x = -Math.PI / 2; g3.position.y = FLOOR_Y + 0.02; scene.add(g3);
-}
-
-/* 관객석: 스탠딩 바닥(아래) → 2층 → 복도(0m, 입구 높이) → 3층(위). 2층·3층 사이 복도에서 통로로 들어가요 */
-function standExists(th) { return Math.abs(th) <= Math.PI - 0.75; }        /* 무대 뒤쪽엔 객석 없음 */
-const inGate = (th) => Math.abs(th) < GATE + 0.03;                          /* 입구 쪽 길 */
-const AISLE_STEP = Math.PI / 12, AISLE_HALF = 0.04;                         /* 15도마다 통로(계단) */
-const inOpening = (th) => {
-  if (inGate(th)) return true;
-  const a = ((th % AISLE_STEP) + AISLE_STEP) % AISLE_STEP;
-  return Math.min(a, AISLE_STEP - a) < AISLE_HALF;
-};
-const SEG_N = 360, SEG_D = (2 * Math.PI) / SEG_N;
-function segTheta(th) {
-  const k = Math.min(SEG_N - 1, Math.max(0, Math.floor((th + Math.PI) / SEG_D)));
-  return -Math.PI + (k + 0.5) * SEG_D;
-}
-{
-  const pos = [], col = [];
-  const P = (r, th, y) => [r * Math.sin(th), y, r * Math.cos(th)];
-  const quad = (a, b, c, d, color) => {
-    for (const p of [a, b, c, a, c, d]) { pos.push(...p); col.push(color.r, color.g, color.b); }
-  };
-  const tread = new THREE.Color(0xe3a52a), tread2 = new THREE.Color(0xd08e1c), riser = new THREE.Color(0x7a5410);   /* 2층: 노란색 */
-  const tread3 = new THREE.Color(0x4a97d2), tread3b = new THREE.Color(0x3a80b8), riser3 = new THREE.Color(0x1f4a70); /* 3층: 파란색 */
-  const CEIL = 4.4, ceilC = new THREE.Color(0x3a3d44), lightC = new THREE.Color(0xfff2c4);
-  const stairC = new THREE.Color(0xd9c58a), concC = new THREE.Color(0x6e6a60);
-  const sideC = new THREE.Color(0x4a4538), railC = new THREE.Color(0x8a8d93);
-  const RAIL_H = 1.1;
-  for (let k = 0; k < SEG_N; k++) {
-    const a0 = -Math.PI + k * SEG_D, a1 = a0 + SEG_D, m = a0 + SEG_D / 2;
-    if (!standExists(m)) continue;
-    const gate = inGate(m), open = inOpening(m);
-    const odd = Math.floor((m + Math.PI) / AISLE_STEP) % 2;
-    const tc = open ? stairC : (odd ? tread2 : tread);
-    const tc3 = open ? stairC : (odd ? tread3b : tread3);
-    const edgeL = open && !inOpening(m - SEG_D), edgeR = open && !inOpening(m + SEG_D);   /* 통로 양쪽 끝 */
-    /* 2층 (스탠딩 바닥에서 복도까지 올라가는 계단식 객석 / 통로) */
-    for (let i = 0; i < LOW.rows; i++) {
-      const ra = LOW.r0 + i * LOW.depth, rb = ra + LOW.depth, h = FLOOR_Y + (i + 1) * LOW.rise;
-      quad(P(ra, a0, h), P(rb, a0, h), P(rb, a1, h), P(ra, a1, h), tc);
-      quad(P(ra, a0, h - LOW.rise), P(ra, a1, h - LOW.rise), P(ra, a1, h), P(ra, a0, h), riser);
-      for (const e of [edgeL ? a0 : null, edgeR ? a1 : null]) {
-        if (e !== null) quad(P(ra, e, h), P(rb, e, h), P(rb, e, h + RAIL_H), P(ra, e, h + RAIL_H), railC);
-      }
-    }
-    /* 복도 (0m) */
-    quad(P(LOW_END, a0, 0), P(UP.r0, a0, 0), P(UP.r0, a1, 0), P(LOW_END, a1, 0), concC);
-    if (gate) {
-      /* 입구에서 복도로 이어지는 길 */
-      quad(P(UP.r0, a0, 0), P(R_WALL + 0.4, a0, 0), P(R_WALL + 0.4, a1, 0), P(UP.r0, a1, 0), concC);
-    } else {
-      /* 3층 (복도에서 위로 올라가는 계단식 객석) */
-      for (let i = 0; i < UP.rows; i++) {
-        const ra = UP.r0 + i * UP.depth, rb = ra + UP.depth, h = (i + 1) * UP.rise;
-        quad(P(ra, a0, h), P(rb, a0, h), P(rb, a1, h), P(ra, a1, h), tc3);
-        quad(P(ra, a0, h - UP.rise), P(ra, a1, h - UP.rise), P(ra, a1, h), P(ra, a0, h), riser3);
-        if (open && !gate) for (const e of [edgeL ? a0 : null, edgeR ? a1 : null]) {
-          if (e !== null) quad(P(ra, e, h), P(rb, e, h), P(rb, e, h + RAIL_H), P(ra, e, h + RAIL_H), railC);
-        }
-      }
-      quad(P(UP_END, a0, UP_TOP), P(R_WALL - 0.2, a0, UP_TOP), P(R_WALL - 0.2, a1, UP_TOP), P(UP_END, a1, UP_TOP), concC);
-      /* 입구 길 옆의 벽 */
-      for (const [e, near] of [[a0, m - SEG_D], [a1, m + SEG_D]]) {
-        if (!inGate(near)) continue;
-        for (let i = 0; i < UP.rows; i++) {
-          const ra = UP.r0 + i * UP.depth, rb = ra + UP.depth, h = (i + 1) * UP.rise;
-          quad(P(ra, e, 0), P(rb, e, 0), P(rb, e, h), P(ra, e, h), sideC);
-        }
-        quad(P(UP_END, e, 0), P(R_WALL - 0.2, e, 0), P(R_WALL - 0.2, e, UP_TOP), P(UP_END, e, UP_TOP), sideC);
-      }
-    }
-    /* 스탠딩 바닥과 객석 사이 펜스 (통로 자리만 열려 있음) */
-    if (!open) {
-      const rr = R_FLOOR - 0.4, ro = R_FLOOR;
-      quad(P(rr, a0, FLOOR_Y), P(rr, a1, FLOOR_Y), P(rr, a1, FLOOR_Y + RAIL_H), P(rr, a0, FLOOR_Y + RAIL_H), railC);
-      quad(P(rr, a0, FLOOR_Y + RAIL_H), P(ro, a0, FLOOR_Y + RAIL_H), P(ro, a1, FLOOR_Y + RAIL_H), P(rr, a1, FLOOR_Y + RAIL_H), railC);
-    }
-    /* 복도 양쪽 난간 (통로 자리만 열려 있음) */
-    if (!open) {
-      for (const rr of [LOW_END, UP.r0 - 0.4]) {
-        const ro = rr + 0.4;
-        quad(P(rr, a0, 0), P(rr, a1, 0), P(rr, a1, RAIL_H), P(rr, a0, RAIL_H), railC);
-        quad(P(ro, a0, 0), P(ro, a1, 0), P(ro, a1, RAIL_H), P(ro, a0, RAIL_H), railC);
-        quad(P(rr, a0, RAIL_H), P(ro, a0, RAIL_H), P(ro, a1, RAIL_H), P(rr, a1, RAIL_H), railC);
-      }
-    }
-  }
-  const geo = new THREE.BufferGeometry();
-  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
-  geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
-  scene.add(new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.DoubleSide })));
-}
-
-/* 벽 + 돔 (바깥은 밝게, 안쪽은 어둡게) + 핀 */
-{
-  const wallGeo = (r) => new THREE.CylinderGeometry(r, r, WALL_H, 96, 1, true, GATE, 2 * Math.PI - 2 * GATE);
-  const wallOut = new THREE.Mesh(wallGeo(R_WALL), new THREE.MeshBasicMaterial({ color: 0xe8eef5, side: THREE.FrontSide }));
-  wallOut.position.y = WALL_H / 2; scene.add(wallOut);
-  const wallIn = new THREE.Mesh(
-    new THREE.CylinderGeometry(R_WALL - 0.15, R_WALL - 0.15, WALL_H - FLOOR_Y, 96, 1, true, GATE, 2 * Math.PI - 2 * GATE),
-    new THREE.MeshBasicMaterial({ color: 0x23262d, side: THREE.BackSide }));
-  wallIn.position.y = (WALL_H + FLOOR_Y) / 2; scene.add(wallIn);
-
-  const domeGeo = (r) => new THREE.SphereGeometry(r, 64, 24, 0, 2 * Math.PI, 0, Math.PI / 2);
-  const domeOut = new THREE.Mesh(domeGeo(R_WALL), new THREE.MeshBasicMaterial({ color: 0xf3f6fa, side: THREE.FrontSide }));
-  domeOut.scale.y = DOME_H / R_WALL; domeOut.position.y = WALL_H; scene.add(domeOut);
-  const domeIn = new THREE.Mesh(domeGeo(R_WALL - 0.15), new THREE.MeshBasicMaterial({ color: 0x1b1d23, side: THREE.BackSide }));
-  domeIn.scale.y = DOME_H / R_WALL; domeIn.position.y = WALL_H; scene.add(domeIn);
-
-  const N = 72;
-  const fins = new THREE.InstancedMesh(new THREE.BoxGeometry(1.2, WALL_H, 0.8), mat(0xcfd6de), N);
-  const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler();
-  let n = 0;
-  for (let i = 0; i < N; i++) {
-    const th = -Math.PI + (i + 0.5) * (2 * Math.PI / N);
-    if (Math.abs(th) < GATE + 0.05) continue;
-    e.set(0, th, 0); q.setFromEuler(e);
-    m4.compose(new THREE.Vector3(Math.sin(th) * (R_WALL + 0.6), WALL_H / 2, Math.cos(th) * (R_WALL + 0.6)), q, new THREE.Vector3(1, 1, 1));
-    fins.setMatrixAt(n++, m4);
-  }
-  fins.count = n; scene.add(fins);
-}
-
-/* 무대 / 런웨이 / T바 + 회색 펜스(보이는 용) */
-for (const p of PLATFORMS) {
-  box(p.cx, (p.top + FLOOR_Y) / 2, p.cz, p.hw * 2, p.top - FLOOR_Y, p.hd * 2, 0x1c1d22);
-  box(p.cx, p.top + 0.02, p.cz, p.hw * 2 - 0.3, 0.05, p.hd * 2 - 0.3, 0x30333b);
-  const m = 0.8, fh = 1.1, c = 0x7d838b;
-  box(p.cx, FLOOR_Y + fh / 2, p.cz - p.hd - m, p.hw * 2 + m * 2, fh, 0.12, c);
-  box(p.cx, FLOOR_Y + fh / 2, p.cz + p.hd + m, p.hw * 2 + m * 2, fh, 0.12, c);
-  box(p.cx - p.hw - m, FLOOR_Y + fh / 2, p.cz, 0.12, fh, p.hd * 2 + m * 2, c);
-  box(p.cx + p.hw + m, FLOOR_Y + fh / 2, p.cz, 0.12, fh, p.hd * 2 + m * 2, c);
-}
-/* 스탠딩 구역 표시 (L, U, C, Y) */
-{
-  const zone = (x0, x1, z0, z1, label) => {
-    const c = document.createElement("canvas"); c.width = 128; c.height = 128;
-    const g = c.getContext("2d");
-    g.fillStyle = "rgba(47,95,176,0.6)"; g.fillRect(0, 0, 128, 128);
-    g.strokeStyle = "rgba(255,255,255,0.7)"; g.lineWidth = 6; g.strokeRect(3, 3, 122, 122);
-    g.fillStyle = "#fff"; g.font = "bold 80px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-    g.fillText(label, 64, 68);
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(x1 - x0, z1 - z0), new THREE.MeshBasicMaterial({ map: t, transparent: true }));
-    m.rotation.x = -Math.PI / 2; m.position.set((x0 + x1) / 2, FLOOR_Y + 0.05, (z0 + z1) / 2); scene.add(m);
-  };
-  zone(-20, -5.6, -22, -6, "L"); zone(5.6, 20, -22, -6, "U");
-  zone(-12.5, -0.6, 17, 28, "C"); zone(0.6, 12.5, 17, 28, "Y");
-}
-/* 트러스 */
-for (const z of [-35, -32, -29, -26]) box(0, 14.5, z, 46, 0.6, 0.6, 0x5b6068);
-for (const x of [-21, -10.5, 0, 10.5, 21]) box(x, 15.2, MAIN.cz, 0.6, 0.6, 12, 0x5b6068);
-
-/* 스크린 */
-const screenDark = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W + 0.6, SCREEN_H + 0.6), mat(0x050505));
-screenDark.position.set(SCREEN_POS[0], SCREEN_POS[1], SCREEN_POS[2] - 0.05);
-scene.add(screenDark);
-{
-  const pw = 10;
-  for (const s of [-1, 1]) {
-    box(s * (SCREEN_W / 2 + 0.3 + pw / 2), SCREEN_POS[1], SCREEN_POS[2] - 0.05, pw, SCREEN_H + 0.6, 0.4, 0x0b0b0e);
-  }
-}
+/* 바닥 / 무대 / 화면 틀 / 지붕 등 모든 풍경은 venue.js 에서 만들어요 */
 const hole = new THREE.Mesh(
   new THREE.PlaneGeometry(SCREEN_W, SCREEN_H),
   new THREE.MeshBasicMaterial({ color: 0x000000, opacity: 0, transparent: true, blending: THREE.NoBlending }));
 hole.position.set(SCREEN_POS[0], SCREEN_POS[1], SCREEN_POS[2] + 0.02);
 scene.add(hole);
-import("./venue.js?t=" + Date.now()).then((m) => m.buildExterior(THREE, scene, { R_WALL, WALL_H, GATE, getMe: () => me })).catch((e) => console.log("외관 오류", e));
+import("./venue.js?t=" + Date.now()).then((m) => m.buildExterior(THREE, scene, { R_WALL, WALL_H, GATE, FLOOR_Y, R_MAX, MAIN, RUNWAY, TBAR, SCREEN_W, SCREEN_H, SCREEN_POS, getMe: () => me })).catch((e) => console.log("외관 오류", e));
 
 /* ============ 5. 영상: 2D 투영(호모그래피) ============ */
 const _c = [
@@ -716,24 +540,10 @@ function blocked(x, z) {
   for (const b of BOOTHS) if (inRotBox(x, z, b, 2.2, 2.2)) return true;
   for (const m of MACHINES) if (Math.hypot(x - m.x, z - m.z) < 0.7) return true;
   for (const gd of GUARDS) if (Math.hypot(x - gd.x, z - gd.z) < 0.8) return true;
-  /* 복도 난간: 통로 자리 말고는 못 지나감 */
-  if (standExists(th) && !inOpening(th)) {
-    if (Math.abs(r - (LOW_END + 0.2)) < 0.55 || Math.abs(r - (UP.r0 - 0.2)) < 0.55) return true;
-    if (Math.abs(r - (R_FLOOR - 0.2)) < 0.55) return true;   /* 스탠딩 펜스 */
-  }
   return false;
 }
 function heightAt(x, z) {
-  const r = Math.hypot(x, z);
-  if (r < R_FLOOR) return FLOOR_Y;                                  /* 스탠딩 바닥 */
-  const th = Math.atan2(x, z);
-  if (!standExists(th)) return r < R_WALL - 0.5 ? FLOOR_Y : 0;     /* 무대 뒤: 바닥이 벽까지 */
-  if (r < LOW_END) return FLOOR_Y + (Math.floor((r - LOW.r0) / LOW.depth) + 1) * LOW.rise;   /* 2층 */
-  if (r < UP.r0) return 0;                                          /* 복도 */
-  if (inGate(th)) return 0;                                         /* 입구 → 복도 길 */
-  if (r < UP_END) return (Math.floor((r - UP.r0) / UP.depth) + 1) * UP.rise;                 /* 3층 */
-  if (r < R_WALL - 0.5) return UP_TOP;
-  return 0;
+  return 0;                                                          /* 잔디 섬은 평평해요 (무대는 위로 못 올라가요) */
 }
 
 /* ============ 10.4 색상 선택기 (격자 / 색상환 / HEX / 최근) ============ */
@@ -1840,10 +1650,11 @@ function buildTicketArea() {
   /* 문 (왼쪽/오른쪽 미닫이) */
   for (const s of [-1, 1]) {
     const g = new THREE.Group(); g.position.set(s * DOOR_HW / 2, 0, DOOR_Z);
-    tkBox(g, 0, 3, 0, DOOR_HW, 6, 0.25, 0x35506b);
-    tkBox(g, 0, 6.05, 0, DOOR_HW + 0.1, 0.2, 0.35, 0x9aa3ad);
-    tkBox(g, -s * (DOOR_HW / 2 - 0.15), 3, 0.15, 0.1, 6, 0.1, 0x9aa3ad);
-    tkBox(g, 0, 1.1, 0.18, DOOR_HW - 0.6, 0.06, 0.06, 0xc9d0d8);
+    tkBox(g, 0, 2.0, 0, DOOR_HW, 4, 0.25, 0xb98a5a);
+    tkBox(g, 0, 4.05, 0, DOOR_HW + 0.1, 0.25, 0.35, 0x7a5434);
+    tkBox(g, -s * (DOOR_HW / 2 - 0.15), 2.0, 0.15, 0.2, 4, 0.12, 0x7a5434);
+    tkBox(g, 0, 1.1, 0.18, DOOR_HW - 0.6, 0.12, 0.08, 0x7a5434);
+    tkBox(g, 0, 2.6, 0.18, DOOR_HW - 0.6, 0.12, 0.08, 0x7a5434);
     scene.add(g); tkDoors.push({ g, s });
   }
 }
