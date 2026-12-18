@@ -32,7 +32,7 @@ const WALK_SPEED = 0.10, RUN_SPEED = 0.20;   /* 1프레임(60fps)당 m */
 const FLOOR_Y = 0;
 const R_WALL = 50, WALL_H = 3;                                   /* R_WALL = 공연장 울타리 반지름, WALL_H = 울타리 높이 */
 const GATE = 0.13, STEP_UP = 0.6, R_MAX = 120;
-const MAIN = { cx: 0, cz: -19, hw: 28, hd: 7, top: FLOOR_Y + 1.6 };      /* 메인 무대 42m x 12m, 높이 1.6m */
+const MAIN = { cx: 0, cz: -19, hw: 21, hd: 7, top: FLOOR_Y + 1.6 };      /* 메인 무대 42m x 12m, 높이 1.6m */
 const RUNWAY = { cx: 0, cz: -8, hw: 3.5, hd: 16, top: FLOOR_Y + 1.5 };   /* 돌출무대(런웨이) 7m x 32m */
 const TBAR = { cx: 0, cz: 11.5, hw: 12, hd: 3.5, top: FLOOR_Y + 1.5 };   /* 끝 무대(T) 24m x 7m */
 const PLATFORMS = [MAIN];                                    /* 돌출무대(런웨이/십자)는 뺐어요. 다시 넣으려면 [MAIN, RUNWAY, TBAR] */
@@ -532,7 +532,7 @@ function blocked(x, z) {
   if (Math.abs(r - R_WALL - 0.2) < 0.7 && Math.abs(th) >= GATE) return true;
   if (inPlatform(x, z, 0.8)) return true;
   for (const f of EXT.blockers) { try { if (f(x, z)) return true; } catch (e) {} }
-  if (z < MAIN.cz - MAIN.hd && Math.abs(x) < 32) return true;
+  if (z < MAIN.cz - MAIN.hd && Math.abs(x) < 27) return true;
   /* 출입구 문 (티켓 확인 전에는 닫힘) */
   if (!gatePass && Math.abs(x) < DOOR_HW + 0.2 && z > DOOR_Z - 0.6 && z < DOOR_Z + 0.6) return true;
   /* 티켓 부스, 확인기, 경비 */
