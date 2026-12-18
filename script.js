@@ -925,7 +925,7 @@ let lastSend = 0, lastForce = 0, lastSent = "";
 function sendState(force) {
   if (!inGame || !myRef) return;
   const n = performance.now();
-  if (!force && n - lastSend < 100) return;
+  if (!force && n - lastSend < 200) return;
   const key = [me.x.toFixed(2), me.y.toFixed(2), me.z.toFixed(2), me.ry.toFixed(2), myEm, myEt].join();
   if (!force && key === lastSent && n - lastForce < 5000) return;
   lastSend = n; lastSent = key; if (n - lastForce >= 5000) lastForce = n;
