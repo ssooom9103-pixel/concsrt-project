@@ -2,23 +2,23 @@
    연출표는 stage_cues.js 에 있어요. 이 파일은 연출표를 읽어서 실행하는 엔진이에요.
    운영자 계정으로 들어오면 왼쪽 위에 "🎛 연출" 버튼이 생겨요 (바로 눌러 보기 + 시간 기록). */
 
-const BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.2, speed: 0.5, swing: 0.18, tilt: 0.55, strobe: 0, fan: false, count: 16 };
+const BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.16, speed: 0.5, swing: 0.18, tilt: 0.3, strobe: 0, fan: false, count: 12 };
 /* 핀조명 이름표 (stage_cues.js 에서 pin: "이름" 으로 불러요) */
 export const PRESETS = {
   warm:    {},
   off:     { on: false },
-  calm:    { color: 0xb7d8ff, opacity: 0.16, speed: 0.25, swing: 0.1 },
-  pink:    { color: 0xff8fbd, opacity: 0.24 },
-  blue:    { color: 0x5aa8ff, opacity: 0.26 },
-  green:   { color: 0x6dff9e, opacity: 0.24 },
-  purple:  { color: 0xb07bff, opacity: 0.26 },
-  gold:    { color: 0xffc233, opacity: 0.26, speed: 0.7 },
-  red:     { color: 0xff3b3b, opacity: 0.26 },
-  white:   { color: 0xffffff, opacity: 0.26 },
-  rainbow: { rainbow: true, opacity: 0.26, speed: 0.8, swing: 0.25 },
-  sweep:   { opacity: 0.26, speed: 1.3, swing: 0.45 },
-  fan:     { fan: true, opacity: 0.24, speed: 0.4, tilt: 0.25 },
-  strobe:  { color: 0xffffff, opacity: 0.26, strobe: 5, speed: 1.6, swing: 0.3 },
+  calm:    { color: 0xb7d8ff, opacity: 0.12, speed: 0.25, swing: 0.1 },
+  pink:    { color: 0xff8fbd, opacity: 0.19 },
+  blue:    { color: 0x5aa8ff, opacity: 0.2 },
+  green:   { color: 0x6dff9e, opacity: 0.19 },
+  purple:  { color: 0xb07bff, opacity: 0.2 },
+  gold:    { color: 0xffc233, opacity: 0.2, speed: 0.7 },
+  red:     { color: 0xff3b3b, opacity: 0.2 },
+  white:   { color: 0xffffff, opacity: 0.2 },
+  rainbow: { rainbow: true, opacity: 0.2, speed: 0.8, swing: 0.25 },
+  sweep:   { opacity: 0.2, speed: 1.3, swing: 0.45 },
+  fan:     { fan: true, opacity: 0.19, speed: 0.4, tilt: 0.15 },
+  strobe:  { color: 0xffffff, opacity: 0.2, strobe: 5, speed: 1.6, swing: 0.3 },
 };
 /* 배경조명 이름표: 무대 전체의 밝기(dim 0=밝음 ~ 1=깜깜)와 색감(color/amount) — stage_cues.js 에서 bg: "이름" 으로 불러요 */
 export const BG = {
@@ -63,7 +63,7 @@ async function run(ctx) {
   const qual = () => { const q = ctx.getFxQuality ? ctx.getFxQuality() : "mid"; return q === "high" ? 1 : q === "off" ? 0 : 0.6; };
 
   /* ---------- 조명 ---------- */
-  const FLOOR_BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.26, speed: 0.5, swing: 0.18, strobe: 0, aim: "both", count: 14 };
+  const FLOOR_BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.2, speed: 0.5, swing: 0.18, strobe: 0, aim: "both", count: 10 };
   const applyFloor = (v) => {                                             // 바닥 핀조명 (바닥에서 위쪽/객석쪽)
     if (!ST.lights || !ST.lights.setFloor) return;
     if (v === "off" || v === false) { ST.lights.setFloor({ on: false }); return; }
