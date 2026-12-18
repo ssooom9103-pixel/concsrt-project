@@ -10,6 +10,7 @@
                 { n: 3, color: 0xff9bb5 } (색 지정) / { n: 5, color: [0xff9bb5, 0xffd36e] } (여러 색 중 랜덤)
                 where: "left" / "right" / "top" 또는 ["left", "top"] (여러 곳 중 랜덤, 안 적으면 아무 곳)
                 예) { n: 4, color: [0xff7fa8, 0xffc233], where: ["left", "right"] }
+     fog      : 🌫 바닥에 깔리는 안개 — "thin"(은은) / "on"(보통) / "thick"(짙게) / "off"(걷기). 천천히 퍼지고 천천히 사라져요
    조명과 꽃잎·콘페티 "비"는 다음 줄이 나올 때까지 계속 유지되고, 터뜨리기·불꽃은 그 순간에만 나와요.
    ★ 운영자 계정으로 들어가면 왼쪽 위 "🎛 연출" 버튼에서 직접 눌러 보고, 시간 기록을 켜면 아래 줄을 자동으로 적어 줘요. */
 
@@ -17,11 +18,11 @@ export const CUES = {
   /* 지금 테스트 영상 (예시예요. 실제 노래 영상을 넣으면 이 ID를 바꿔 주세요) */
   "2-P-NIiLiQc": [
     { at: "0:00", lights: "calm" },
-    { at: "0:20", lights: "warm" },
+    { at: "0:20", lights: "warm", fog: "thin" },
     { at: "0:40", lights: "pink", confetti: "burst", petals: "burst" },
     { at: "1:00", lights: "rainbow", petals: "rain" },
     { at: "1:30", lights: "strobe", fireworks: { n: 3, color: 0xff9bb5 } },
-    { at: "1:45", lights: "gold", petals: "stop", fireworks: "finale" },
+    { at: "1:45", lights: "gold", petals: "stop", fog: "off", fireworks: "finale" },
   ],
 
   /* 새 영상은 이렇게 추가해요
