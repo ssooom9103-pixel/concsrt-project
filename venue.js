@@ -37,8 +37,18 @@ export function buildExterior(THREE, scene, P) {
   const step = (name, fn) => { try { fn(); } catch (e) { console.log("풍경 오류:", name, e); } };
   let seed = 20261218;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  let collectStage = false; const stageMats = [];                      // 무대 조명이 꺼질 때 같이 어두워지는 무대 재질
-  const basic = (o) => { const m = new THREE.MeshBasicMaterial(o); if (collectStage && !o.transparent && m.color && m.color.clone) stageMats.push({ m, c: m.color.clone() }); return m; };
+  let collectStage = false; const allMats = [];                        // 모든 재질을 모아 둬요 (배경조명이 무대뿐 아니라 주변 전체의 색을 바꿔요)
+  const basic = (o) => {
+    const m = new THREE.MeshBasicMaterial(o);
+    if (m.color && m.color.clone && o.blending !== THREE.AdditiveBlending) { const e = { m, c: m.color.clone(), stage: !!(collectStage && !o.transparent) }; allMats.push(e); m.userData = m.userData || {}; m.userData.e = e; }
+    return m;
+  };
+  const baseOf = (m) => (m && m.userData && m.userData.e ? m.userData.e.c : (m ? m.color : null));   // 하늘 시간이 바꾸는 "원래 색"
+  const TINT = new THREE.Color(1, 1, 1); let DIM = 0;                      // 배경조명: 색감(TINT)과 어두움(DIM)
+  const applyTint = () => {
+    const g = 1 - 0.6 * DIM, f = 1 - 0.88 * DIM;                            // 주변은 최대 60%, 무대는 최대 88%까지 어두워져요
+    for (const e of allMats) e.m.color.copy(e.c).multiply(TINT).multiplyScalar(e.stage ? f : g);
+  };
   const canvasTex = (w, h, draw, rep) => {
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     draw(c.getContext("2d"), w, h);
@@ -164,13 +174,15 @@ export function buildExterior(THREE, scene, P) {
     }
     skyTex.needsUpdate = true;
     starLevel = k.star; if (starPts) starPts.visible = k.star > 0.02;
-    for (const m of ambMats) m.color.setRGB(1 - 0.3 * k.dark, 1 - 0.27 * k.dark, 1 - 0.1 * k.dark);
+    for (const m of ambMats) { const c = baseOf(m); if (c) c.setRGB(1 - 0.3 * k.dark, 1 - 0.27 * k.dark, 1 - 0.1 * k.dark); }
     // 바다·먼 섬·떠다니는 구름 색 맞추기 (공연장은 그대로)
-    if (seaMat) seaMat.color.setRGB(1 - 0.7 * k.dark, 1 - 0.64 * k.dark, 1 - 0.4 * k.dark);
-    if (cloudMat) cloudMat.color.setRGB(k.cloud[0] / 255, k.cloud[1] / 255, k.cloud[2] / 255);
+    if (seaMat && baseOf(seaMat)) baseOf(seaMat).setRGB(1 - 0.7 * k.dark, 1 - 0.64 * k.dark, 1 - 0.4 * k.dark);
+    if (cloudMat && baseOf(cloudMat)) baseOf(cloudMat).setRGB(k.cloud[0] / 255, k.cloud[1] / 255, k.cloud[2] / 255);
     for (const { m, base } of bgMats) {
-      m.color.copy(base).multiplyScalar(1 - 0.6 * k.dark); m.color.b = Math.min(1, m.color.b * (1 + 0.25 * k.dark));
+      const c = baseOf(m); if (!c) continue;
+      c.copy(base).multiplyScalar(1 - 0.6 * k.dark); c.b = Math.min(1, c.b * (1 + 0.25 * k.dark));
     }
+    applyTint();
   };
   const skyUpdate = (force) => {
     if (!skyCtx) return;
@@ -508,7 +520,7 @@ export function buildExterior(THREE, scene, P) {
     for (let i = 0; i < M; i++) put(RR + 0.12, i, M, zf - 0.2);
     scene.add(small); scene.add(halo);
     // 반짝반짝
-    anims.push((t) => { halo.material.opacity = (0.2 + Math.sin(t * 2.2) * 0.06) * (1 - dimCur); });
+    anims.push((t) => { halo.material.opacity = (0.2 + Math.sin(t * 2.2) * 0.06) * (1 - DIM); });
 
     // 지붕 밑 조명 트러스 + 조명
     const tr = basic({ color: 0x4d4a54 });
@@ -547,17 +559,12 @@ export function buildExterior(THREE, scene, P) {
       g.add(cone); g.visible = false; scene.add(g); fbeams.push({ g, mt });
     }
     const tmp = new THREE.Color();
-    let dimCur = 0; const tintCur = new THREE.Color(1, 1, 1), tintGoal = new THREE.Color(1, 1, 1);   // 배경조명: 밝기(dim)와 색감(tint) — 천천히 바뀌어요
-    anims.push((t, dt) => {
-      const goal = Math.max(0, Math.min(1, L.dim || 0)), k_ = Math.min(1, (dt || 0.016) * 2.2);
-      tintGoal.setHex(L.bgColor == null ? 0xffffff : L.bgColor); tintGoal.lerp(new THREE.Color(1, 1, 1), 1 - Math.max(0, Math.min(1, L.bgAmt || 0)));
-      const tdiff = Math.abs(tintGoal.r - tintCur.r) + Math.abs(tintGoal.g - tintCur.g) + Math.abs(tintGoal.b - tintCur.b);
-      if (Math.abs(goal - dimCur) > 0.002 || tdiff > 0.004) {
-        dimCur += Math.max(-k_, Math.min(k_, goal - dimCur));
-        tintCur.lerp(tintGoal, k_);
-        const f = 1 - 0.88 * dimCur;
-        for (const s of stageMats) s.m.color.copy(s.c).multiply(tintCur).multiplyScalar(f);
-      }
+    const tintGoal = new THREE.Color(1, 1, 1), WHITE = new THREE.Color(1, 1, 1);
+    anims.push((t, dt) => {                                               // 배경조명은 지연 없이 바로 바뀌어요
+      const goal = Math.max(0, Math.min(1, L.dim || 0));
+      tintGoal.setHex(L.bgColor == null ? 0xffffff : L.bgColor); tintGoal.lerp(WHITE, 1 - Math.max(0, Math.min(1, L.bgAmt || 0)));
+      const tdiff = Math.abs(tintGoal.r - TINT.r) + Math.abs(tintGoal.g - TINT.g) + Math.abs(tintGoal.b - TINT.b);
+      if (goal !== DIM || tdiff > 0.0005) { DIM = goal; TINT.copy(tintGoal); applyTint(); }
       beams.forEach(({ g, mt }, i) => {
         const show = L.on && i < Math.min(L.count, NB);
         g.visible = show;
