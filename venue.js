@@ -535,14 +535,28 @@ export function buildExterior(THREE, scene, P) {
       cone.position.y = -LIGHT.length / 2;                                // 뾰족한 끝이 조명 쪽
       g.add(cone); scene.add(g); beams.push({ g, mt });
     }
+    /* 바닥 핀조명: 무대 앞쪽 바닥에서 위쪽 또는 객석쪽으로 비춰요 (기본은 꺼져 있어요, effects.js 가 켜요) */
+    const NF = 10;
+    const LF = { on: false, count: NF, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.22, speed: 0.5, swing: 0.18, strobe: 0, aim: "both" };
+    const fbeams = [];
+    for (let i = 0; i < NF; i++) {
+      const g = new THREE.Group(); g.position.set(-18 + i * 36 / (NF - 1), TOP + 0.15, Z_FRONT - 1.8);
+      const mt = basic({ color: LF.color, transparent: true, opacity: LF.opacity, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide });
+      const cg = new THREE.ConeGeometry(0.9, 30, 14, 1, true); cg.rotateX(Math.PI);          // 뾰족한 끝이 바닥, 위로 퍼져요
+      const cone = new THREE.Mesh(cg, mt); cone.position.y = 15;
+      g.add(cone); g.visible = false; scene.add(g); fbeams.push({ g, mt });
+    }
     const tmp = new THREE.Color();
-    let dimCur = 0;                                                       // 조명 꺼짐(0=밝음 ~ 1=깜깜) — 천천히 어두워지고 천천히 밝아져요
+    let dimCur = 0; const tintCur = new THREE.Color(1, 1, 1), tintGoal = new THREE.Color(1, 1, 1);   // 배경조명: 밝기(dim)와 색감(tint) — 천천히 바뀌어요
     anims.push((t, dt) => {
-      const goal = Math.max(0, Math.min(1, L.dim || 0)), step_ = (dt || 0.016) * 2.2;
-      if (Math.abs(goal - dimCur) > 0.002) {
-        dimCur += Math.max(-step_, Math.min(step_, goal - dimCur));
+      const goal = Math.max(0, Math.min(1, L.dim || 0)), k_ = Math.min(1, (dt || 0.016) * 2.2);
+      tintGoal.setHex(L.bgColor == null ? 0xffffff : L.bgColor); tintGoal.lerp(new THREE.Color(1, 1, 1), 1 - Math.max(0, Math.min(1, L.bgAmt || 0)));
+      const tdiff = Math.abs(tintGoal.r - tintCur.r) + Math.abs(tintGoal.g - tintCur.g) + Math.abs(tintGoal.b - tintCur.b);
+      if (Math.abs(goal - dimCur) > 0.002 || tdiff > 0.004) {
+        dimCur += Math.max(-k_, Math.min(k_, goal - dimCur));
+        tintCur.lerp(tintGoal, k_);
         const f = 1 - 0.88 * dimCur;
-        for (const s of stageMats) s.m.color.copy(s.c).multiplyScalar(f);
+        for (const s of stageMats) s.m.color.copy(s.c).multiply(tintCur).multiplyScalar(f);
       }
       beams.forEach(({ g, mt }, i) => {
         const show = L.on && i < Math.min(L.count, NB);
@@ -563,8 +577,23 @@ export function buildExterior(THREE, scene, P) {
         if (L.strobe > 0) op *= (Math.sin(t * L.strobe * Math.PI * 2 + i) > 0 ? 1.6 : 0.15);
         mt.opacity = op;
       });
+      fbeams.forEach(({ g, mt }, i) => {
+        const show = LF.on && i < Math.min(LF.count, NF);
+        g.visible = show;
+        if (!show) return;
+        const sp = LF.speed, sw = LF.swing, toCrowd = LF.aim === "crowd" || (LF.aim !== "up" && i % 2 === 0);
+        const side = (i - (NF - 1) / 2);
+        if (toCrowd) { g.rotation.x = 1.05 + Math.sin(t * sp + i) * sw * 0.6; g.rotation.z = Math.sin(t * sp * 0.9 + i * 1.3) * sw * 1.2 + side * 0.03; }
+        else { g.rotation.x = Math.sin(t * sp + i) * sw * 0.5; g.rotation.z = side * 0.05 + Math.sin(t * sp * 0.8 + i * 1.3) * sw; }
+        if (LF.rainbow) mt.color.setHSL(((t * 0.08 + i / NF) % 1), 0.85, 0.7);
+        else if (LF.colors && LF.colors.length) mt.color.setHex(LF.colors[i % LF.colors.length]);
+        else mt.color.setHex(LF.color);
+        let op = LF.opacity;
+        if (LF.strobe > 0) op *= (Math.sin(t * LF.strobe * Math.PI * 2 + i) > 0 ? 1.6 : 0.15);
+        mt.opacity = op;
+      });
     });
-    if (STAGE) STAGE.lights = { set: (c) => { Object.assign(L, c); }, get: () => L };
+    if (STAGE) STAGE.lights = { set: (c) => { Object.assign(L, c); }, get: () => L, setFloor: (c) => { Object.assign(LF, c); } };
   });
 
   collectStage = false;
