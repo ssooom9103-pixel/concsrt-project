@@ -1,4 +1,4 @@
-/* effects.js — 영상 시간에 맞춰 바뀌는 무대 연출 (조명 / 콘페티 / 벚꽃잎 / 불꽃놀이)
+/* effects.js — 영상 시간에 맞춰 바뀌는 무대 연출 (조명 / 콘페티 / 벚꽃잎 / 불꽃놀이 / 안개)
    연출표는 stage_cues.js 에 있어요. 이 파일은 연출표를 읽어서 실행하는 엔진이에요.
    운영자 계정으로 들어오면 왼쪽 위에 "🎛 연출" 버튼이 생겨요 (바로 눌러 보기 + 시간 기록). */
 
@@ -119,6 +119,46 @@ async function run(ctx) {
   const petals = makeSys(petalGeo, 600, [0xffc7d9, 0xffd6e4, 0xffb3cb, 0xffe0ea, 0xff9fbd],
     { spin: 3, burstN: 130, up: [6, 6], life: 9, fall: 1.1, sway: 1.3, swayAmp: 1.6, rainRate: 30, flutter: true });
 
+
+  /* ---------- 안개 (바닥에 낮게 깔려서 천천히 흘러가는 드라이아이스 같은 안개) ---------- */
+  const fogTex = (() => {
+    const c = document.createElement("canvas"); c.width = c.height = 128; const g = c.getContext("2d");
+    const gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+    gr.addColorStop(0, "rgba(255,255,255,0.55)"); gr.addColorStop(0.45, "rgba(255,255,255,0.22)"); gr.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = gr; g.fillRect(0, 0, 128, 128);
+    const t = new THREE.CanvasTexture(c); return t;
+  })();
+  const FOG_N = 46, fogP = [];
+  const fogX = 30, fogZ0 = Z_BACK + 3, fogZ1 = Z_FRONT + 16;
+  for (let i = 0; i < FOG_N; i++) {
+    const mat = new THREE.SpriteMaterial({ map: fogTex, color: 0xe4eaf5, transparent: true, opacity: 0, depthWrite: false });
+    const sp = new THREE.Sprite(mat); sp.visible = false; sp.frustumCulled = false; scene.add(sp);
+    fogP.push({ sp, mat, x: (Math.random() * 2 - 1) * fogX, z: fogZ0 + Math.random() * (fogZ1 - fogZ0), y: 0.5 + Math.random() * 1.6,
+      s: 9 + Math.random() * 9, vx: (Math.random() < 0.5 ? -1 : 1) * (0.25 + Math.random() * 0.45), vz: 0.12 + Math.random() * 0.25, ph: Math.random() * 6.28, a: 0.5 + Math.random() * 0.5 });
+  }
+  let fogTarget = 0, fogLevel = 0;
+  const fogCmd = (v) => {
+    fogTarget = v === "on" || v === true ? 1 : v === "thin" ? 0.5 : v === "thick" ? 1.6 : typeof v === "number" ? Math.max(0, Math.min(2, v)) : 0;
+  };
+  const fogUpdate = (t, dt) => {
+    const q = qual();
+    fogLevel += (fogTarget - fogLevel) * Math.min(1, dt * 0.6);                    // 천천히 퍼지고 천천히 사라져요
+    if (Math.abs(fogTarget - fogLevel) < 0.003) fogLevel = fogTarget;
+    const n = q ? Math.ceil(FOG_N * (q === 1 ? 1 : 0.55)) : 0;
+    let nightK = 1; try { const sh = ST.sky && ST.sky.getHour ? ST.sky.getHour() : null; const h = sh != null ? sh : new Date().getHours() + new Date().getMinutes() / 60; nightK = (h < 5.5 || h > 19.5) ? 0.55 : 1; } catch (e) {}
+    for (let i = 0; i < FOG_N; i++) {
+      const p = fogP[i];
+      if (i >= n || fogLevel <= 0.001) { p.sp.visible = false; continue; }
+      p.x += p.vx * dt; p.z += p.vz * dt * (0.6 + 0.4 * Math.sin(t * 0.2 + p.ph));
+      if (p.x > fogX) p.x = -fogX; else if (p.x < -fogX) p.x = fogX;
+      if (p.z > fogZ1) p.z = fogZ0;
+      const edge = Math.min(1, (fogX - Math.abs(p.x)) / 8) * Math.min(1, (fogZ1 - p.z) / 6);               // 가장자리에서 서서히 사라져요
+      p.sp.visible = true; p.sp.position.set(p.x, p.y + Math.sin(t * 0.3 + p.ph) * 0.25, p.z);
+      const s = p.s * (0.9 + 0.1 * Math.sin(t * 0.25 + p.ph)); p.sp.scale.set(s, s * 0.5, 1);
+      p.mat.opacity = Math.max(0, Math.min(0.5, 0.2 * p.a * fogLevel * nightK * edge * (0.85 + 0.15 * Math.sin(t * 0.5 + p.ph))));
+    }
+  };
+
   /* ---------- 불꽃놀이 (무대 위쪽과 양옆 하늘에서 터져요) ---------- */
   const shows = [];
   const pending = [];                       // [시각, 함수]
@@ -165,7 +205,7 @@ async function run(ctx) {
 
   /* ---------- 연출표 실행 ---------- */
   let list = [], vid = null, lastT = null;
-  const resetAll = () => { applyLights("warm"); confetti.cmd("stop"); petals.cmd("stop"); };
+  const resetAll = () => { applyLights("warm"); confetti.cmd("stop"); petals.cmd("stop"); fogCmd("off"); };
   const loadCues = (id) => {
     vid = id; lastT = null;
     list = (CUES[id] || FALLBACK).map((c) => Object.assign({}, c, { _t: parseT(c.at) })).filter((c) => isFinite(c._t)).sort((a, b) => a._t - b._t);
@@ -175,6 +215,7 @@ async function run(ctx) {
     if (c.lights !== undefined) applyLights(c.lights);
     if (c.confetti !== undefined) confetti.cmd(c.confetti, one);
     if (c.petals !== undefined) petals.cmd(c.petals, one);
+    if (c.fog !== undefined) fogCmd(c.fog);
     if (c.fireworks !== undefined && one) fireworks(c.fireworks);
   };
   setInterval(() => {
@@ -198,7 +239,7 @@ async function run(ctx) {
     const t = now / 1000;
     // 예약된 불꽃
     for (let i = pending.length - 1; i >= 0; i--) if (pending[i][0] <= now) { const f = pending[i][1]; pending.splice(i, 1); try { f(); } catch (e) {} }
-    confetti.update(t, dt); petals.update(t, dt);
+    confetti.update(t, dt); petals.update(t, dt); fogUpdate(t, dt);
     // 불꽃
     for (let k = shows.length - 1; k >= 0; k--) {
       const s = shows[k]; s.age += dt;
@@ -269,6 +310,7 @@ async function run(ctx) {
     panel.appendChild(sw);
     row("조명", Object.keys(PRESETS).map((k) => [k, { lights: k }]));
     row("콘페티", [["터뜨리기", { confetti: "burst" }], ["크게", { confetti: 2 }], ["비 시작", { confetti: "rain" }], ["멈춤", { confetti: "stop" }]]);
+    row("🌫 안개", [["은은하게", { fog: "thin" }], ["보통", { fog: "on" }], ["짙게", { fog: "thick" }], ["걷기", { fog: "off" }]]);
     row("🌸 벚꽃잎", [["터뜨리기", { petals: "burst" }], ["크게", { petals: 2 }], ["비 시작", { petals: "rain" }], ["멈춤", { petals: "stop" }]]);
     /* 불꽃놀이: 색과 위치를 (여러 개도 가능) 먼저 고르고 발 수를 눌러요. 아무것도 안 고르면 랜덤이에요 */
     const FWC = [["분홍", 0xff7fa8, "#ff7fa8"], ["금색", 0xffc233, "#ffc233"], ["하늘", 0x4db2ff, "#4db2ff"], ["보라", 0xb07bff, "#b07bff"],
