@@ -37,7 +37,8 @@ export function buildExterior(THREE, scene, P) {
   const step = (name, fn) => { try { fn(); } catch (e) { console.log("풍경 오류:", name, e); } };
   let seed = 20261218;
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  const basic = (o) => new THREE.MeshBasicMaterial(o);
+  let collectStage = false; const stageMats = [];                      // 무대 조명이 꺼질 때 같이 어두워지는 무대 재질
+  const basic = (o) => { const m = new THREE.MeshBasicMaterial(o); if (collectStage && !o.transparent && m.color && m.color.clone) stageMats.push({ m, c: m.color.clone() }); return m; };
   const canvasTex = (w, h, draw, rep) => {
     const c = document.createElement("canvas"); c.width = w; c.height = h;
     draw(c.getContext("2d"), w, h);
@@ -341,6 +342,7 @@ export function buildExterior(THREE, scene, P) {
   };
   const barRect = (x0, x1, z0, z1) => { barricade(x0, z0, x1, z0); barricade(x1, z0, x1, z1); barricade(x1, z1, x0, z1); barricade(x0, z1, x0, z0); };
 
+  collectStage = true;
   step("무대 바닥", () => {
     for (const p of [MAIN]) {
       const g = new THREE.Group(); scene.add(g);
@@ -506,7 +508,7 @@ export function buildExterior(THREE, scene, P) {
     for (let i = 0; i < M; i++) put(RR + 0.12, i, M, zf - 0.2);
     scene.add(small); scene.add(halo);
     // 반짝반짝
-    anims.push((t) => { halo.material.opacity = 0.2 + Math.sin(t * 2.2) * 0.06; });
+    anims.push((t) => { halo.material.opacity = (0.2 + Math.sin(t * 2.2) * 0.06) * (1 - dimCur); });
 
     // 지붕 밑 조명 트러스 + 조명
     const tr = basic({ color: 0x4d4a54 });
@@ -524,7 +526,7 @@ export function buildExterior(THREE, scene, P) {
     // 노란 십자 빛줄기 — 기본값은 맨 위 LIGHT, 영상 연출(effects.js)이 STAGE.lights.set(...)으로 바꿔요
     const NB = Math.max(LIGHT.count, 10);
     const L = { on: LIGHT.on, count: LIGHT.count, color: LIGHT.color, colors: null, rainbow: false, opacity: LIGHT.opacity,
-      speed: LIGHT.speed, swing: LIGHT.swing, tilt: LIGHT.tilt, strobe: 0, fan: false };
+      speed: LIGHT.speed, swing: LIGHT.swing, tilt: LIGHT.tilt, strobe: 0, fan: false, dim: 0 };
     const beams = [];
     for (let i = 0; i < NB; i++) {
       const g = new THREE.Group(); g.position.set(NB > 1 ? -18 + i * 36 / (NB - 1) : 0, 20.6, Z_BACK + 6);
@@ -534,7 +536,14 @@ export function buildExterior(THREE, scene, P) {
       g.add(cone); scene.add(g); beams.push({ g, mt });
     }
     const tmp = new THREE.Color();
-    anims.push((t) => {
+    let dimCur = 0;                                                       // 조명 꺼짐(0=밝음 ~ 1=깜깜) — 천천히 어두워지고 천천히 밝아져요
+    anims.push((t, dt) => {
+      const goal = Math.max(0, Math.min(1, L.dim || 0)), step_ = (dt || 0.016) * 2.2;
+      if (Math.abs(goal - dimCur) > 0.002) {
+        dimCur += Math.max(-step_, Math.min(step_, goal - dimCur));
+        const f = 1 - 0.88 * dimCur;
+        for (const s of stageMats) s.m.color.copy(s.c).multiplyScalar(f);
+      }
       beams.forEach(({ g, mt }, i) => {
         const show = L.on && i < Math.min(L.count, NB);
         g.visible = show;
@@ -557,6 +566,8 @@ export function buildExterior(THREE, scene, P) {
     });
     if (STAGE) STAGE.lights = { set: (c) => { Object.assign(L, c); }, get: () => L };
   });
+
+  collectStage = false;
 
   /* ============================================================
      입구 + 울타리 (공연장 영역을 감싸요)
@@ -763,8 +774,8 @@ export function buildExterior(THREE, scene, P) {
   const t0 = performance.now();
   const tick = () => {
     requestAnimationFrame(tick);
-    const t = (performance.now() - t0) / 1000;
-    for (const f of anims) { try { f(t); } catch (e) {} }
+    const t = (performance.now() - t0) / 1000, dt = Math.min(0.1, t - (tick.last == null ? t : tick.last)); tick.last = t;
+    for (const f of anims) { try { f(t, dt); } catch (e) {} }
     let me = null;
     try { me = getMe && getMe(); } catch (e) { if (!warned) { warned = true; console.log("충돌 오류", e); } }
     if (!me || typeof me.x !== "number" || typeof me.z !== "number") return;
