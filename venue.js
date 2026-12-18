@@ -243,7 +243,7 @@ export function buildExterior(THREE, scene, P) {
   /* ============================================================
      무대
      ============================================================ */
-  const SAG = 5, HALF = 25, PEAK = 25;
+  const SAG = 5, HALF = 27, PEAK = 25;
   const RR = (HALF * HALF + SAG * SAG) / (2 * SAG);                   // 지붕 곡률 반지름
   const CY = PEAK - RR;                                               // 곡선의 중심 높이
   const roofY = (x) => CY + Math.sqrt(Math.max(0, RR * RR - x * x));  // x 위치의 지붕 높이
@@ -316,7 +316,7 @@ export function buildExterior(THREE, scene, P) {
   step("화면", () => {
     const [sx, sy, sz] = SCREEN_POS;
     // 뒤 판 (화면 뒤에 보이는 어두운 나무)
-    box(scene, 0, TOP + 11.2, Z_BACK - 1.0, 47.6, 22.4, 0.5, 0x6b4f35);
+    box(scene, 0, TOP + 11.2, Z_BACK - 1.0, 52, 22.4, 0.5, 0x6b4f35);
     // 큰 화면 검은 바탕 + 나무 테두리 (영상은 script.js 의 구멍에 비쳐요)
     const dark = new THREE.Mesh(new THREE.PlaneGeometry(SCREEN_W + 0.6, SCREEN_H + 0.6), basic({ color: 0x050505 }));
     dark.position.set(sx, sy, sz - 0.05); scene.add(dark);
@@ -325,7 +325,7 @@ export function buildExterior(THREE, scene, P) {
     box(scene, sx, sy - SCREEN_H / 2 - 0.3 - bw / 2, sz - 0.1, SCREEN_W + 0.6 + bw * 2, bw, 0.7, WOOD_L);
     for (const s of [-1, 1]) box(scene, sx + s * (SCREEN_W / 2 + 0.3 + bw / 2), sy, sz - 0.1, bw, SCREEN_H + 0.6 + bw * 2, 0.7, WOOD_L);
     // 옆 화면 2개: 영상 대신 부드럽게 변하는 무늬 (안쪽으로 살짝 기울어요)
-    const pw = 6.2, ph = 15, CWD = 160, CHT = 270;                           // 옆 화면: 큰 화면보다 작은 직사각형
+    const pw = 8.6, ph = 14, CWD = 256, CHT = Math.round(256 * ph / pw);       // 화면 비율과 같은 그림 크기 (글자가 안 찌그러져요)
     const c = document.createElement("canvas"); c.width = CWD; c.height = CHT;
     const g = c.getContext("2d");
     const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
@@ -333,11 +333,15 @@ export function buildExterior(THREE, scene, P) {
     const paint = () => {                                                      // 영상을 방해하지 않게 차분한 색이 천천히 변해요
       t += 1;
       const gr = g.createLinearGradient(0, 0, CWD, CHT);
-      const h1 = (210 + t * 2) % 360, h2 = (h1 + 60) % 360;
-      gr.addColorStop(0, `hsl(${h1},55%,42%)`); gr.addColorStop(1, `hsl(${h2},60%,50%)`);
+      const h1 = (215 + t * 2) % 360, h2 = (h1 + 55) % 360;
+      gr.addColorStop(0, `hsl(${h1},50%,40%)`); gr.addColorStop(1, `hsl(${h2},55%,48%)`);
       g.fillStyle = gr; g.fillRect(0, 0, CWD, CHT);
-      g.fillStyle = "rgba(255,255,255,.88)"; g.font = "900 46px 'Arial Black', sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-      g.fillText(SIGN_TEXT, CWD / 2, CHT / 2);
+      g.textAlign = "center"; g.textBaseline = "middle";
+      g.font = "900 100px 'Arial Black', Arial, sans-serif";
+      const k = (CWD * 0.66) / g.measureText(SIGN_TEXT).width;               // 글자 폭을 화면 폭의 66%로
+      g.font = `900 ${Math.floor(100 * k)}px 'Arial Black', Arial, sans-serif`;
+      g.fillStyle = "rgba(255,255,255,.92)"; g.fillText(SIGN_TEXT, CWD / 2, CHT / 2);
+      g.fillStyle = "rgba(255,255,255,.55)"; g.fillRect(CWD * 0.2, CHT / 2 + 100 * k * 0.55, CWD * 0.6, 3);   // 글자 아래 얇은 선
       tex.needsUpdate = true;
     };
     paint(); setInterval(paint, 500);
@@ -355,15 +359,15 @@ export function buildExterior(THREE, scene, P) {
   step("기둥", () => {
     const pil = woodMat([1, 6], true);
     const pillar = (x, z, w) => {
-      const top = roofY(x) - 0.2, h = top - TOP;
+      const top = roofY(Math.abs(x) + w) - 0.35, h = top - TOP;
       boxT(scene, x, TOP + h / 2, z, w, h, w, pil);
       box(scene, x, TOP + 0.4, z, w + 0.4, 0.8, w + 0.4, WOOD_L);       // 아래 받침
       box(scene, x, top - 0.3, z, w + 0.4, 0.6, w + 0.4, WOOD_L);       // 위 받침
     };
     for (const s of [-1, 1]) {
       pillar(s * 15.5, Z_BACK + 0.9, 1.4);                              // 큰 화면 양옆 굵은 기둥
-      pillar(s * 20.2, Z_FRONT - 0.6, 1.0);                             // 앞쪽 모서리 기둥
-      pillar(s * 23.2, Z_BACK + 0.9, 1.0);                              // 바깥 기둥 (땅까지)
+      pillar(s * 20.2, Z_FRONT - 2.6, 1.0);                             // 앞쪽 모서리 기둥
+      pillar(s * 25.4, Z_BACK + 0.9, 1.0);                              // 바깥 기둥 (땅까지)
     }
     // 스피커 줄 (기둥 바깥쪽에 매달림)
     const spk = basic({ color: 0x3f3b46 }), grill = basic({ color: 0x6f6a78 });
