@@ -25,9 +25,9 @@ export function createSync(opt) {
        isPaused()         → 동기화를 쉬어야 하는지 (영상 끔, 화면조작 중, 게임 밖 등)
        onLog(text)        → 디버그 기록 (선택)
      } */
-  const S = { lead: 0.8, lastSeek: -1e9, loadedKey: null, learn: false, rate: 1, last: "-", loadedAt: -1e9 };
+  const S = { lead: 0.7, lastSeek: -1e9, loadedKey: null, learn: false, rate: 1, last: "-", loadedAt: -1e9 };
   const log = (t) => { S.last = t; try { opt.onLog && opt.onLog(t); } catch (e) {} };
-  const TOL_SEEK = 1.5, SEEK_GAP = 4000;          /* 배속은 쓰지 않아요: 1.5초 넘게 어긋나면 위치만 옮겨요 */
+  const TOL_SEEK = 2, SEEK_GAP = 5000;          /* 배속은 쓰지 않아요: 1.5초 넘게 어긋나면 위치만 옮겨요 */
 
   function pos() {                                       /* 지금 나와야 할 위치(초). 모르면 null */
     const T = opt.getTarget(); if (!T) return null;
@@ -38,13 +38,13 @@ export function createSync(opt) {
   }
   const setRate = (P, r) => { if (S.rate === r) return; S.rate = r; try { P.setPlaybackRate(r); } catch (e) {} };
   function seek(P, p, why) {
-    S.lastSeek = opt.now(); S.learn = true;
+    S.lastSeek = opt.now();
     setRate(P, 1);
     try { P.seekTo(p + S.lead, true); P.playVideo(); } catch (e) {}
     log(`${why}: ${p.toFixed(1)}s로 이동 (앞당김 ${S.lead.toFixed(1)})`);
   }
   function load(P, T) {
-    S.loadedKey = T.key; S.lastSeek = opt.now(); S.learn = true; S.rate = 1; S.loadedAt = opt.now();
+    S.loadedKey = T.key; S.lastSeek = opt.now(); S.rate = 1; S.loadedAt = opt.now();
     const p = pos();
     try { P.loadVideoById({ videoId: T.id, startSeconds: Math.max(0, (p == null ? T.a : p) + S.lead) }); } catch (e) {}
     log(`영상 불러옴: ${(p == null ? T.a : p).toFixed(1)}s부터`);
