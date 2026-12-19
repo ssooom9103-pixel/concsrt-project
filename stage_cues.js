@@ -7,6 +7,7 @@
                 (직접 조절: { color: 0xff66aa, opacity: 0.3(투명도), bright: 1.5(밝기 0~2.5), wmul: 1.5(굵기 배율), lenmul: 0.8(길이 배율), count: 8,
                   tiltDeg: 40(각도 0=바로 아래 ~ 80=객석쪽 수평), spread: 0.2(벌림), speed: 1, swing: 0.2, strobe: 4, rainbow: true,
                   sweep: { from: 70, to: 0, dur: 20, mode: "once" }  ← 각도가 70°에서 0°로 20초 동안 천천히 움직여요 (mode: "once" 한 번 / "pingpong" 왕복 / "loop" 반복) })
+                (자리별 켜고 끄기: mask: [1,1,0,1,1,1,1,1,1,0,1,1]  ← 왼쪽부터 12자리, 1=켜짐 0=꺼짐 / fan: true 가운데 곧게·양끝 펼침, false 엇갈려 움직임)
      lamp     : 🏮 천장 조명기구(렌즈) → "off"(끄기) / "on"(원래 색) / 0xff66aa (색) / [0xff66aa, 0x66aaff] (번갈아) / { on: true, color: 0xff66aa, bright: 1 }
      floor    : 🔦 바닥 핀조명(무대 바닥에서 위쪽·객석쪽으로 비추는 빛줄기, 기본은 꺼져 있어요)
                 "off" / 색 이름 "pink" "blue" … (위쪽과 객석쪽을 번갈아) / { preset: "pink", aim: "up" } 위쪽만 / { preset: "gold", aim: "crowd" } 객석쪽만
