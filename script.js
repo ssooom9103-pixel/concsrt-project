@@ -319,9 +319,10 @@ const adNow = () => {                                              /* 광고가 
    규칙 3) 광고 중·버퍼링 중에는 건드리지 않아요.
    규칙 4) 영상을 새로 불러오는 건 입장할 때와 곡이 바뀔 때뿐이에요 (불러올 때마다 광고가 붙어요).
    규칙 5) 곡 길이는 songs.js 의 dur 를 먼저 믿고, 없으면 재생 중에 유튜브가 알려 준 가장 긴 값을 써요. */
+let durLoaded = false;
 const durCfg = {};                                              /* songs.js 의 dur (초) */
 const toSecs = (v) => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const p = String(v).trim().split(":").map(Number); return p.some((x) => !isFinite(x)) ? 0 : p.reduce((a, x) => a * 60 + x, 0); };
-import("./songs.js?t=" + Date.now()).then((m) => { for (const s of (m.SONGS || [])) if (s.dur) durCfg[s.id] = toSecs(s.dur); }).catch(() => {});
+import("./songs.js?t=" + Date.now()).then((m) => { for (const s of (m.SONGS || [])) if (s.dur) durCfg[s.id] = toSecs(s.dur); }).catch(() => {}).finally(() => { durLoaded = true; });
 const getDur = () => durCfg[curVideoId] || knownDur() || 0;
 /* 영상 싱크는 videosync.js 가 맡아요: 기준은 서버 시계 하나뿐이고, 모두가 같은 계산으로 "지금 나와야 할 위치"를 따라가요 */
 import { createSync } from "./videosync.js";
@@ -329,7 +330,7 @@ const vsync = createSync({
   getPlayer: () => (ytReady ? yt : null),
   now: () => serverNow(),
   getTarget: () => {
-    if (videoStart == null) return null;
+    if (videoStart == null || !durLoaded) return null;          /* songs.js 의 곡 길이를 읽기 전에는 기다려요 (기기마다 길이가 다르게 잡히는 것 방지) */
     const dur = getDur(), isQ = !!(curNow && curNow.qk), b = segB();
     return { key: nowKey(), id: curVideoId, startAt: videoStart, a: segA(), loop: !isQ, dur, top: isQ ? (b > 0 ? (dur ? Math.min(b, dur) : b) : (dur || 0)) : 0 };
   },
@@ -363,7 +364,7 @@ if (SHOW_DEBUG) {
   setInterval(() => {
     let st = "-", diff = "-";
     try {
-      if (ytReady) { st = yt.getPlayerState(); const p = videoStart == null ? null : expectedPos(); if (p != null) { const ct = yt.getCurrentTime(); diff = (ct - p).toFixed(1) + ` (현재 ${ct.toFixed(0)}s / 예상 ${p.toFixed(0)}s / 앞당김 ${vsync.state().lead.toFixed(1)} / ${vsync.state().last})`; } }
+      if (ytReady) { st = yt.getPlayerState(); const p = videoStart == null ? null : expectedPos(); if (p != null) { const ct = yt.getCurrentTime(); diff = (ct - p).toFixed(1) + ` (현재 ${ct.toFixed(0)}s / 예상 ${p.toFixed(0)}s / 앞당김 ${vsync.state().lead.toFixed(1)} / 길이 설정 ${durCfg[curVideoId] || 0} 실제 ${(yt.getDuration() || 0).toFixed(0)}) ${vsync.state().last}`; } }
     } catch (e) {}
     dbg.textContent = `영상 ${_shown ? "표시" : "숨김(뒤쪽)"} | 상태 ${st} | 차이 ${diff}${adNow() ? " | 광고" : ""}`;
   }, 500);
