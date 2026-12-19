@@ -248,15 +248,26 @@ ready.then(() => {
   }, () => {});
 }).catch(() => {});
 
+let startErr = "";
+const validVideo = (c) => !!(c && c.id && c.startAt && (c.qk || c.id === VIDEO_ID));
 async function ensureVideoStart() {
-  const res = await runTransaction(videoRef, (cur) => {
-    if (cur && cur.id && cur.startAt && (cur.qk || cur.id === VIDEO_ID)) {
-      if (cur.pa) { const n = Object.assign({}, cur); n.startAt = cur.startAt + Math.max(0, serverNow() - cur.pa); delete n.pa; return n; }   /* 아무도 없는 동안 멈춰 둔 시간만큼 뒤로 밀어서, 나가기 전 위치에서 이어져요 */
-      return cur;
-    }                                                              /* 기본 영상이 바뀌었으면 옛 영상은 버려요 */
-    return { id: VIDEO_ID, startAt: serverNow(), qk: "", bu: "", by: "", ti: "" };
-  });
-  const v = res.snapshot.val();
+  /* 1) 이미 있는 재생 정보를 먼저 읽어서 그대로 써요 (그래야 먼저 들어온 사람과 같은 시작 시각을 써요) */
+  let v = null;
+  try { v = (await get(videoRef)).val(); } catch (e) { startErr = "읽기실패 " + (e && e.code || e); }
+  if (!validVideo(v) || v.pa) {
+    /* 2) 비어 있거나(처음) 쉬었다 이어갈 때(pa)만 바꿔요 */
+    try {
+      const res = await runTransaction(videoRef, (cur) => {
+        if (validVideo(cur)) {
+          if (cur.pa) { const n = Object.assign({}, cur); n.startAt = cur.startAt + Math.max(0, serverNow() - cur.pa); delete n.pa; return n; }
+          return cur;
+        }
+        return { id: VIDEO_ID, startAt: serverNow(), qk: "", bu: "", by: "", ti: "" };
+      });
+      v = res.snapshot.val();
+    } catch (e) { startErr = "쓰기실패 " + (e && e.code || e); try { v = (await get(videoRef)).val(); } catch (e2) {} }
+  }
+  if (!validVideo(v)) { v = { id: VIDEO_ID, startAt: serverNow(), qk: "", bu: "", by: "", ti: "" }; startErr += " 임시시작"; }
   curNow = v; curVideoId = v.id; videoStart = v.startAt;
   applyVideo();
 }
@@ -364,7 +375,7 @@ if (SHOW_DEBUG) {
   setInterval(() => {
     let st = "-", diff = "-";
     try {
-      if (ytReady) { st = yt.getPlayerState(); const p = videoStart == null ? null : expectedPos(); if (p != null) { const ct = yt.getCurrentTime(); diff = (ct - p).toFixed(1) + ` (현재 ${ct.toFixed(0)}s / 예상 ${p.toFixed(0)}s / 앞당김 ${vsync.state().lead.toFixed(1)} / 길이 설정 ${durCfg[curVideoId] || 0} 실제 ${(yt.getDuration() || 0).toFixed(0)}) ${vsync.state().last}`; } }
+      if (ytReady) { st = yt.getPlayerState(); const p = videoStart == null ? null : expectedPos(); if (p != null) { const ct = yt.getCurrentTime(); diff = (ct - p).toFixed(1) + ` (현재 ${ct.toFixed(0)}s / 예상 ${p.toFixed(0)}s / 앞당김 ${vsync.state().lead.toFixed(1)} / 길이 설정 ${durCfg[curVideoId] || 0} 실제 ${(yt.getDuration() || 0).toFixed(0)}) ${vsync.state().last}${startErr ? " | " + startErr : ""} | 시작 ${videoStart ? ((serverNow() - videoStart) / 1000).toFixed(0) : "-"}s 전`; } }
     } catch (e) {}
     dbg.textContent = `영상 ${_shown ? "표시" : "숨김(뒤쪽)"} | 상태 ${st} | 차이 ${diff}${adNow() ? " | 광고" : ""}`;
   }, 500);
@@ -1797,7 +1808,7 @@ $("enterBtn").addEventListener("click", async () => {
     $("enter").style.display = "none";
     $("viewBtn").textContent = firstPerson ? "1인칭" : "3인칭";
     $("ctlBtn").textContent = "화면 조작 OFF";
-    try { await ensureVideoStart(); } catch (e) { videoStart = serverNow(); }
+    try { await ensureVideoStart(); } catch (e) { startErr = "입장오류 " + (e && e.message || e); videoStart = serverNow(); }
     checkQueueStart();
     try { onDisconnect(myRef).remove(); } catch (e) {}
     sendState(true);
