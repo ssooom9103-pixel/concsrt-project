@@ -1969,7 +1969,8 @@ const EXT_CTX = {
   queueItemRef: (k) => ref(db, `rooms/${ROOM}/queue/${k}`),
   getSegment: () => [segA(), segB()],
   skipSong: () => advanceSong((curNow && curNow.qk) || ""),
-  getVideoTime: () => { try { return ytReady && yt.getPlayerState() === 1 ? yt.getCurrentTime() : null; } catch (e) { return null; } },
+  getVideoTime: () => { try { return ytReady && yt.getPlayerState() === 1 && !adNow() ? yt.getCurrentTime() : null; } catch (e) { return null; } },   /* 광고 중에는 영상 시간이 아니에요 */
+  isAd: () => adNow(),
   serverNow, hasBad, LINK_RE, cleanName, cleanMsg, bindWarn,
   openColorPicker, getMyId: () => myId, getMyName: () => myName, getInGame: () => inGame, getIsAdmin: () => isAdmin, isAdminUid: (u) => ADMINS.has(u),
   getPhoneView: () => phoneView, showView, openPhone, closePhone,
