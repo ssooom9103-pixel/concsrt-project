@@ -63,15 +63,20 @@ async function run(ctx) {
   const qual = () => { const q = ctx.getFxQuality ? ctx.getFxQuality() : "mid"; return q === "high" ? 1 : q === "off" ? 0 : 0.6; };
 
   /* ---------- 조명 ---------- */
-  const FLOOR_BASE = { bright: 1, mask: null, on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.2, speed: 0.5, swing: 0.18, strobe: 0, aim: "both", count: 10 };
-  const applyFloor = (v) => {                                             // 바닥 핀조명 (바닥에서 위쪽/객석쪽)
+  const FLOOR_BASE = { bright: 1, mask: null, on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.2, speed: 0.5, swing: 0.1, strobe: 0, count: 14, wmul: 1, lenmul: 0.5, tilt: 0, spread: 0, sweep: null };
+  const toRadSweep = (s) => ({ from: (s.from || 0) * Math.PI / 180, to: (s.to || 0) * Math.PI / 180, dur: s.dur || 10, mode: s.mode || "once" });
+  const applyFloor = (v) => {                                             // 바닥 핀조명 — 천장 핀조명과 같은 항목으로 조절해요 (각도 0 = 바로 위, 80 = 객석쪽 수평)
     if (!ST.lights || !ST.lights.setFloor) return;
     if (v === "off" || v === false) { ST.lights.setFloor({ on: false }); return; }
     let p = {};
-    if (typeof v === "string") p = PRESETS[v] || {};
-    else if (v && typeof v === "object") p = Object.assign({}, v.preset ? PRESETS[v.preset] : {}, v);
-    delete p.preset; delete p.fan; delete p.tilt;
+    if (typeof v === "string") p = Object.assign({}, PRESETS[v] || {});
+    else if (v && typeof v === "object") { p = Object.assign({}, v.preset ? PRESETS[v.preset] : {}); delete p.fan; delete p.tilt; Object.assign(p, v); }
+    delete p.preset; delete p.fan;
+    if (typeof v === "string" || (v && typeof v === "object" && v.tilt === undefined && v.tiltDeg === undefined)) delete p.tilt;      // 천장용 이름표의 각도는 가져오지 않아요
+    if (p.aim) { if (p.tilt === undefined && p.tiltDeg === undefined) p.tilt = p.aim === "crowd" ? 1.38 : 0; delete p.aim; }   // 예전 표기 aim: "up"/"crowd" 도 그대로 써져요
     if (p.mask !== undefined) p.mask = normMask(p.mask, 14);
+    if (p.tiltDeg !== undefined) { p.tilt = p.tiltDeg * Math.PI / 180; delete p.tiltDeg; }
+    if (p.sweep && typeof p.sweep === "object") p.sweep = toRadSweep(p.sweep);
     ST.lights.setFloor(Object.assign({}, FLOOR_BASE, p));
   };
   const normMask = (m, n) => (typeof m === "string" ? Array.from({ length: n }, (_, i) => (m[i] === "1" || m[i] === "●" ? 1 : 0)) : Array.isArray(m) ? Array.from({ length: n }, (_, i) => (m[i] ? 1 : 0)) : null);   // 자리별 켜짐: [1,0,1,…] 또는 "1010…" (왼쪽부터)
@@ -455,16 +460,8 @@ async function run(ctx) {
     /* ── 💡 조명 ── */
     sec(pLight, "📍 천장 핀조명 (천장에서 내려오는 빛줄기)");
     row(pLight, Object.keys(PRESETS).map((k) => [k, { ceil: k }]));
-    sec(pLight, "🔦 바닥 핀조명 (바닥에서 위·객석쪽으로)");
-    hint(pLight, "방향을 먼저 고르고(안 고르면 위+객석 번갈아) 색을 눌러요");
-    const selA = new Set();
-    chips(pLight, [["위쪽", "up"], ["객석쪽", "crowd"]], selA);
-    const floorCue = (k) => () => {
-      if (k === "off") return { floor: "off" };
-      const aim = selA.size === 1 ? [...selA][0] : selA.size === 2 ? "both" : null;
-      return { floor: aim ? { preset: k, aim } : k };
-    };
-    row(pLight, Object.keys(PRESETS).filter((k) => k !== "fan").map((k) => [k, floorCue(k)]));
+    sec(pLight, "🔦 바닥 핀조명 (바닥에서 올라오는 빛줄기)");
+    row(pLight, Object.keys(PRESETS).filter((k) => k !== "fan").map((k) => [k, k === "off" ? { floor: "off" } : { floor: k }]));
     sec(pLight, "🌈 배경조명 (무대와 주변 전체 색감·밝기)");
     row(pLight, Object.keys(BG).map((k) => [k, { bg: k }]));
 
@@ -525,53 +522,63 @@ async function run(ctx) {
     const setL = (o) => { if (ST.lights) ST.lights.set(o); };
     const setF = (o) => { if (ST.lights && ST.lights.setFloor) ST.lights.setFloor(o); };
 
+    /* 천장·바닥 핀조명이 똑같은 조절 항목을 써요 */
+    const beamPanel = (page, o) => {
+      toggle(page, o.title, () => o.G().on, (x) => o.S({ on: x }));
+      colorRow(page, "색", () => (o.G().rainbow ? null : (o.G().colors && o.G().colors[0]) != null ? o.G().colors[0] : o.G().color), (c) => {
+        o.S({ on: true, color: c, colors: null, rainbow: false });
+        if (o.onColor) o.onColor(c);
+        refreshAll();
+      });
+      const fw = mk("div", lineCss);
+      if (o.extra) o.extra(fw);
+      fw.appendChild(small("🌈 무지개", () => { o.S({ on: true, rainbow: true }); }));
+      page.appendChild(fw);
+      slider(page, "투명도(진하기)", 0.02, 0.5, 0.01, () => o.G().opacity, (x) => o.S({ opacity: x }));
+      slider(page, "밝기(심·끝빛)", 0, 2.5, 0.05, () => (o.G().bright == null ? 1 : o.G().bright), (x) => o.S({ bright: x }));
+      slider(page, "굵기", 0.3, 3, 0.05, () => (o.G().wmul == null ? 1 : o.G().wmul), (x) => o.S({ wmul: x }), (x) => "×" + round2(x));
+      slider(page, "길이", o.lenMin, o.lenMax, 0.05, () => (o.G().lenmul == null ? o.lenDef : o.G().lenmul), (x) => o.S({ lenmul: x }), (x) => "×" + round2(x));
+      dots(page, o.dotsLabel, o.n, () => { const L = o.G(); return L.mask || Array.from({ length: o.n }, (_, i) => (i < (L.count == null ? o.n : L.count) ? 1 : 0)); }, (m) => o.S({ mask: m, on: true }), () => o.G().color);
+      if (o.fan) toggle(page, "모양: 가운데 곧게·양끝 펼침", () => o.G().fan, (x) => o.S({ fan: x }));
+      slider(page, "각도(앞뒤)", 0, 80, 1, () => deg(o.G().tilt || 0), (x) => o.S({ tilt: rad(x), sweep: null }), (x) => x + "°");
+      hint(page, o.angleHint);
+      slider(page, "벌림/모음", -0.4, 0.6, 0.02, () => o.G().spread || 0, (x) => o.S({ spread: x }));
+      slider(page, "흔들림 속도", 0, 3, 0.05, () => o.G().speed, (x) => o.S({ speed: x }));
+      slider(page, "흔들림 폭", 0, 0.6, 0.01, () => o.G().swing, (x) => o.S({ swing: x }));
+      slider(page, "깜빡임", 0, 10, 0.5, () => o.G().strobe || 0, (x) => o.S({ strobe: x }), (x) => (x ? x + "Hz" : "없음"));
+      page.appendChild(mk("div", "margin:8px 0 3px;font:800 11.5px sans-serif;color:#dfe6ff;", "↕ 각도 천천히 움직이기 (시작 각도 → 끝 각도)"));
+      const SW = { from: 70, to: 0, dur: 20, mode: "once" };
+      slider(page, "시작 각도", 0, 80, 1, () => SW.from, (x) => { SW.from = x; }, (x) => x + "°");
+      slider(page, "끝 각도", 0, 80, 1, () => SW.to, (x) => { SW.to = x; }, (x) => x + "°");
+      slider(page, "걸리는 시간", 2, 120, 1, () => SW.dur, (x) => { SW.dur = x; }, (x) => x + "초");
+      const modeRow = mk("div", "display:flex;gap:5px;margin:5px 0;"), modeBtns = [];
+      const paintModes = () => modeBtns.forEach(([bb, mm]) => { bb.style.background = mm === SW.mode ? "#4d96ff" : "#3b3355"; });
+      for (const [lab, m] of [["한 번", "once"], ["왕복", "pingpong"], ["반복", "loop"]]) {
+        const b = mk("button", BTN, lab); b.type = "button";
+        b.addEventListener("click", () => { SW.mode = m; paintModes(); });
+        modeRow.appendChild(b); modeBtns.push([b, m]);
+      }
+      paintModes(); page.appendChild(modeRow);
+      const startSweep = () => o.S({ on: true, sweep: { from: rad(SW.from), to: rad(SW.to), dur: SW.dur, mode: SW.mode } });
+      const swRow = mk("div", "display:flex;flex-wrap:wrap;gap:5px;margin:5px 0;");
+      swRow.appendChild(small("▶ 시작", startSweep));
+      swRow.appendChild(small("■ 멈춤(지금 각도 유지)", () => { const L = o.G(); o.S({ tilt: L._tiltNow == null ? L.tilt : L._tiltNow, sweep: null }); refreshAll(); }));
+      swRow.appendChild(small("70°→0° (20초)", () => { Object.assign(SW, { from: 70, to: 0, dur: 20, mode: "once" }); refreshAll(); startSweep(); }));
+      swRow.appendChild(small("0°→70° (20초)", () => { Object.assign(SW, { from: 0, to: 70, dur: 20, mode: "once" }); refreshAll(); startSweep(); }));
+      page.appendChild(swRow);
+    };
     sec(pStudio, "📍 천장 핀조명 (빛줄기)");
-    toggle(pStudio, "빛줄기", () => LG().on, (x) => setL({ on: x }));
     let lampFollow = true;
-    colorRow(pStudio, "색", () => (LG().rainbow ? null : (LG().colors && LG().colors[0]) != null ? LG().colors[0] : LG().color), (c) => {
-      setL({ color: c, colors: null, rainbow: false });
-      if (lampFollow) setL({ lamp: Object.assign({}, LG().lamp || {}, { on: true, color: c }) });
-      refreshAll();
+    beamPanel(pStudio, {
+      title: "빛줄기", G: LG, S: setL, n: 12, fan: true, lenMin: 0.2, lenMax: 1.3, lenDef: 1,
+      dotsLabel: "빛줄기 자리 (왼쪽→오른쪽, 누르면 켜고 끔)", angleHint: "0°=바로 아래, 80°=객석쪽으로 거의 수평",
+      onColor: (c) => { if (lampFollow) setL({ lamp: Object.assign({}, LG().lamp || {}, { on: true, color: c }) }); },
+      extra: (w) => {
+        const lf = mk("button", "border:0;border-radius:10px;padding:6px 10px;font:700 11.5px sans-serif;color:#fff;"); lf.type = "button";
+        const lfShow = () => { lf.textContent = lampFollow ? "✔ 조명기구 색도 같이" : "☐ 조명기구 색도 같이"; lf.style.background = lampFollow ? "#2fa866" : "#555"; };
+        lf.addEventListener("click", () => { lampFollow = !lampFollow; lfShow(); }); lfShow(); w.appendChild(lf);
+      },
     });
-    const fw = mk("div", lineCss);
-    const lf = mk("button", "border:0;border-radius:10px;padding:6px 10px;font:700 11.5px sans-serif;color:#fff;"); lf.type = "button";
-    const lfShow = () => { lf.textContent = lampFollow ? "✔ 조명기구 색도 같이 바꾸기" : "☐ 조명기구 색도 같이 바꾸기"; lf.style.background = lampFollow ? "#2fa866" : "#555"; };
-    lf.addEventListener("click", () => { lampFollow = !lampFollow; lfShow(); }); lfShow(); fw.appendChild(lf); fw.appendChild(small("🌈 무지개", () => { setL({ rainbow: true }); }));
-    pStudio.appendChild(fw);
-    slider(pStudio, "투명도(진하기)", 0.02, 0.5, 0.01, () => LG().opacity, (x) => setL({ opacity: x }));
-    slider(pStudio, "밝기(심·끝빛)", 0, 2.5, 0.05, () => LG().bright, (x) => setL({ bright: x }));
-    slider(pStudio, "굵기", 0.3, 3, 0.05, () => LG().wmul, (x) => setL({ wmul: x }), (x) => "×" + round2(x));
-    slider(pStudio, "길이", 0.2, 1.3, 0.05, () => LG().lenmul, (x) => setL({ lenmul: x }), (x) => "×" + round2(x));
-    dots(pStudio, "빛줄기 자리 (왼쪽→오른쪽, 누르면 켜고 끔)", 12, () => { const L = LG(); return L.mask || Array.from({ length: 12 }, (_, i) => (i < (L.count == null ? 12 : L.count) ? 1 : 0)); }, (m) => setL({ mask: m }), () => LG().color);
-    toggle(pStudio, "모양: 가운데 곧게·양끝 펼침", () => LG().fan, (x) => setL({ fan: x }));
-    slider(pStudio, "각도(앞뒤)", 0, 80, 1, () => deg(LG().tilt || 0), (x) => setL({ tilt: rad(x), sweep: null }), (x) => x + "°");
-    hint(pStudio, "0°=바로 아래, 80°=객석쪽으로 거의 수평");
-    slider(pStudio, "벌림/모음", -0.4, 0.6, 0.02, () => LG().spread, (x) => setL({ spread: x }));
-    slider(pStudio, "흔들림 속도", 0, 3, 0.05, () => LG().speed, (x) => setL({ speed: x }));
-    slider(pStudio, "흔들림 폭", 0, 0.6, 0.01, () => LG().swing, (x) => setL({ swing: x }));
-    slider(pStudio, "깜빡임", 0, 10, 0.5, () => LG().strobe, (x) => setL({ strobe: x }), (x) => (x ? x + "Hz" : "없음"));
-
-    sec(pStudio, "↕ 각도 천천히 움직이기");
-    hint(pStudio, "시작 각도에서 끝 각도로 정한 시간 동안 부드럽게 움직여요");
-    const SW = { from: 70, to: 0, dur: 20, mode: "once" };
-    slider(pStudio, "시작 각도", 0, 80, 1, () => SW.from, (x) => { SW.from = x; }, (x) => x + "°");
-    slider(pStudio, "끝 각도", 0, 80, 1, () => SW.to, (x) => { SW.to = x; }, (x) => x + "°");
-    slider(pStudio, "걸리는 시간", 2, 120, 1, () => SW.dur, (x) => { SW.dur = x; }, (x) => x + "초");
-    const modeRow = mk("div", "display:flex;gap:5px;margin:5px 0;");
-    const modeBtns = [];
-    for (const [lab, m] of [["한 번", "once"], ["왕복", "pingpong"], ["반복", "loop"]]) {
-      const b = mk("button", BTN, lab); b.type = "button";
-      b.addEventListener("click", () => { SW.mode = m; modeBtns.forEach(([bb, mm]) => { bb.style.background = mm === SW.mode ? "#4d96ff" : "#3b3355"; }); });
-      modeRow.appendChild(b); modeBtns.push([b, m]);
-    }
-    modeBtns.forEach(([bb, mm]) => { bb.style.background = mm === SW.mode ? "#4d96ff" : "#3b3355"; });
-    pStudio.appendChild(modeRow);
-    const swRow = mk("div", "display:flex;flex-wrap:wrap;gap:5px;margin:5px 0;");
-    swRow.appendChild(small("▶ 시작", () => setL({ sweep: { from: rad(SW.from), to: rad(SW.to), dur: SW.dur, mode: SW.mode } })));
-    swRow.appendChild(small("■ 멈춤(지금 각도 유지)", () => { const L = LG(); setL({ tilt: L._tiltNow == null ? L.tilt : L._tiltNow, sweep: null }); refreshAll(); }));
-    swRow.appendChild(small("객석→아래로 20초", () => { Object.assign(SW, { from: 70, to: 0, dur: 20, mode: "once" }); refreshAll(); setL({ sweep: { from: rad(70), to: 0, dur: 20, mode: "once" } }); }));
-    swRow.appendChild(small("아래→객석으로 20초", () => { Object.assign(SW, { from: 0, to: 70, dur: 20, mode: "once" }); refreshAll(); setL({ sweep: { from: 0, to: rad(70), dur: 20, mode: "once" } }); }));
-    pStudio.appendChild(swRow);
 
     sec(pStudio, "🏮 천장 조명기구 (사진의 동그라미 친 조명)");
     const LP = () => Object.assign({ on: true, color: null, bright: 1 }, LG().lamp || {});
@@ -584,17 +591,11 @@ async function run(ctx) {
     lr.appendChild(small("빛줄기 색과 같게", () => { const L = LG(); setLP({ on: true, color: L.rainbow ? null : L.color }); refreshAll(); }));
     pStudio.appendChild(lr);
 
-    sec(pStudio, "🔦 바닥 핀조명");
-    toggle(pStudio, "바닥 조명", () => FG().on, (x) => setF({ on: x }));
-    colorRow(pStudio, "색", () => FG().color, (c) => { setF({ on: true, color: c, colors: null, rainbow: false }); refreshAll(); });
-    slider(pStudio, "투명도(진하기)", 0.02, 0.5, 0.01, () => FG().opacity, (x) => setF({ opacity: x }));
-    slider(pStudio, "밝기(심·끝빛)", 0, 2.5, 0.05, () => FG().bright == null ? 1 : FG().bright, (x) => setF({ bright: x }));
-    dots(pStudio, "바닥 조명 자리 (왼쪽→오른쪽)", 14, () => { const F = FG(); return F.mask || Array.from({ length: 14 }, (_, i) => (i < (F.count == null ? 14 : F.count) ? 1 : 0)); }, (m) => setF({ mask: m, on: true }), () => FG().color);
-    slider(pStudio, "흔들림 속도", 0, 3, 0.05, () => FG().speed, (x) => setF({ speed: x }));
-    slider(pStudio, "흔들림 폭", 0, 0.8, 0.01, () => FG().swing, (x) => setF({ swing: x }));
-    const aimRow = mk("div", "display:flex;gap:5px;margin:5px 0;");
-    for (const [lab, a] of [["위쪽", "up"], ["객석쪽", "crowd"], ["번갈아", "both"]]) { const b = mk("button", BTN, lab); b.type = "button"; b.addEventListener("click", () => setF({ on: true, aim: a })); aimRow.appendChild(b); }
-    pStudio.appendChild(aimRow);
+    sec(pStudio, "🔦 바닥 핀조명 (천장 핀조명과 같은 조절)");
+    beamPanel(pStudio, {
+      title: "바닥 조명", G: FG, S: setF, n: 14, fan: false, lenMin: 0.1, lenMax: 1.2, lenDef: 0.5,
+      dotsLabel: "바닥 조명 자리 (왼쪽→오른쪽, 누르면 켜고 끔)", angleHint: "0°=바로 위, 80°=객석쪽으로 거의 수평",
+    });
 
     sec(pStudio, "🌈 배경조명 (무대와 주변 전체)");
     slider(pStudio, "어둡게", 0, 1, 0.01, () => LG().dim, (x) => setL({ dim: x }));
@@ -615,7 +616,7 @@ async function run(ctx) {
         cue.ceil = o;
       }
       cue.lamp = P.on === false ? "off" : { color: P.color == null ? null : P.color, bright: round2(P.bright) };
-      cue.floor = !F.on ? "off" : { color: F.color, opacity: round2(F.opacity), bright: round2(F.bright == null ? 1 : F.bright), aim: F.aim, mask: Array.from({ length: 14 }, (_, i) => (F.mask ? (F.mask[i] ? 1 : 0) : i < (F.count == null ? 14 : F.count) ? 1 : 0)), speed: round2(F.speed), swing: round2(F.swing) };
+      cue.floor = !F.on ? "off" : Object.assign({ color: F.color, opacity: round2(F.opacity), bright: round2(F.bright == null ? 1 : F.bright), wmul: round2(F.wmul == null ? 1 : F.wmul), lenmul: round2(F.lenmul == null ? 0.5 : F.lenmul), tiltDeg: deg(F.tilt || 0), spread: round2(F.spread || 0), mask: Array.from({ length: 14 }, (_, i) => (F.mask ? (F.mask[i] ? 1 : 0) : i < (F.count == null ? 14 : F.count) ? 1 : 0)), speed: round2(F.speed), swing: round2(F.swing) }, F.rainbow ? { rainbow: true } : {}, F.strobe ? { strobe: F.strobe } : {}, F.sweep ? { sweep: { from: deg(F.sweep.from), to: deg(F.sweep.to), dur: F.sweep.dur, mode: F.sweep.mode } } : {});
       cue.bg = { dim: round2(L.dim || 0), bgColor: L.bgColor == null ? 0xffffff : L.bgColor, bgAmt: round2(L.bgAmt || 0) };
       note(cue);
     }));
