@@ -327,7 +327,48 @@ const durCfg = {};                                              /* songs.js 의 
 const toSecs = (v) => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const p = String(v).trim().split(":").map(Number); return p.some((x) => !isFinite(x)) ? 0 : p.reduce((a, x) => a * 60 + x, 0); };
 import("./songs.js?t=" + Date.now()).then((m) => { for (const s of (m.SONGS || [])) if (s.dur) durCfg[s.id] = toSecs(s.dur); }).catch(() => {});
 const getDur = () => durCfg[curVideoId] || knownDur() || 0;
+/* 먼저 들어온 사람(기준자)의 재생 위치를 따라가요. 기준자 정보가 없거나 오래됐거나 서버 시계와 너무 다르면 서버 시계로 맞춰요 */
+const syncRef = ref(db, `rooms/${ROOM}/sync`);
+let hostSync = null, isHost = false, claiming = false;
+const HOST_FRESH = 8000;
+const hostUsable = () => !!(hostSync && !isHost && hostSync.k === nowKey() && videoStart != null && hostSync.at >= videoStart && serverNow() - hostSync.at <= HOST_FRESH);
 function expectedPos() {
+  const c = clockPos();
+  if (c == null || !hostUsable()) return c;
+  let h = hostSync.pos + (serverNow() - hostSync.at) / 1000;
+  const dur = getDur();
+  if (curNow && curNow.qk) { const top = segB() > 0 ? (dur ? Math.min(segB(), dur) : segB()) : (dur || Infinity); h = Math.max(segA(), Math.min(h, top - 0.3)); }
+  else if (dur) h = ((h % dur) + dur) % dur;
+  const gap = Math.abs(h - c);
+  return (gap <= 10 || (dur && Math.abs(gap - dur) <= 10)) ? h : c;          /* 기준자가 시계와 10초 넘게 다르면(광고 등) 믿지 않아요 */
+}
+function publishSync() {
+  if (!isHost || !inGame || !ytReady || videoOff || videoStart == null || adNow()) return;
+  try {
+    if (yt.getPlayerState() !== 1) return;
+    const pos = yt.getCurrentTime(), c = clockPos();
+    if (c == null || (Math.abs(pos - c) > 10 && !(getDur() && Math.abs(Math.abs(pos - c) - getDur()) <= 10))) return;   /* 시계와 너무 다르면 올리지 않아요 */
+    set(syncRef, { host: myId, pos, at: serverNow(), k: nowKey() }).catch(() => {});
+  } catch (e) {}
+}
+async function tryClaim() {
+  if (claiming || !inGame || !ytReady || videoOff || videoStart == null || !myId || adNow()) return;
+  try { if (yt.getPlayerState() !== 1) return; } catch (e) { return; }
+  claiming = true;
+  try {
+    const pos = yt.getCurrentTime();
+    const res = await runTransaction(syncRef, (cur) => {
+      if (cur && cur.host && serverNow() - cur.at <= 15000) return;
+      return { host: myId, pos, at: serverNow(), k: nowKey() };
+    });
+    if (res.committed) { try { onDisconnect(syncRef).remove(); } catch (e) {} }
+  } catch (e) {}
+  claiming = false;
+}
+ready.then(() => {
+  onValue(syncRef, (s) => { hostSync = s.val(); isHost = !!(hostSync && hostSync.host === myId); }, () => {});
+}).catch(() => {});
+function clockPos() {
   const dur = getDur();
   const sec = segA() + (serverNow() - videoStart) / 1000;
   if (curNow && curNow.qk) {                                     /* 예약 곡: 반복 없이 끝에서 멈춰요 (길이를 몰라도 위치는 계산돼요) */
@@ -356,7 +397,7 @@ function syncVideo(force) {
     if (!force) {
       if (now - lastSeekAt < 3500) return;
       if (st === 3) return;                                      /* 버퍼링 중 */
-      if (st === 1 && Math.abs(yt.getCurrentTime() - p) <= 1.5) return;
+      if (st === 1 && Math.abs(yt.getCurrentTime() - p) <= (isHost ? 8 : 1.5)) return;      /* 기준자는 자기 재생을 그대로 두고(8초 이내), 나머지가 기준자를 따라가요 */
     }
     lastSeekAt = now;
     yt.seekTo(p + seekLead, true); yt.playVideo();
@@ -368,6 +409,8 @@ setInterval(() => {                                              /* 2초마다 �
     const st = yt.getPlayerState();
     if ([-1, 0, 2, 5].includes(st)) { if (Date.now() - lastSeekAt > 2500) syncVideo(true); }   /* 멈춰 있거나 시작 전이면 다시 재생 */
     else syncVideo(false);
+    if (isHost) publishSync();
+    else if (!hostSync || serverNow() - hostSync.at > 15000) tryClaim();                     /* 기준자가 없으면 내가 이어받아요 */
   } catch (e) {}
 }, 2000);
 
@@ -1832,6 +1875,7 @@ $("enterBtn").addEventListener("click", async () => {
     try { onDisconnect(myRef).remove(); } catch (e) {}
     sendState(true);
     syncVideo(true);
+    setTimeout(tryClaim, 2500);
     applyPlayers(lastPlayers);
   } finally {
     entering = false;
@@ -1841,6 +1885,7 @@ $("exitBtn").addEventListener("click", () => {
   /* 내가 마지막 한 명이면 곡을 멈춰 둬요 (다시 들어오면 나가기 전 위치에서 이어져요) */
   try { if (inGame && Object.keys(lastPlayers || {}).filter((k) => k !== myId).length === 0 && curNow && !videoOff) set(ref(db, `rooms/${ROOM}/video/pa`), serverNow()).catch(() => {}); } catch (e) {}
   try { for (const it of pendingQueue()) if (it.u === myId) remove(ref(db, `rooms/${ROOM}/queue/${it.key}`)).catch(() => {}); } catch (e) {}   /* 나가면 내가 예약해 둔 대기 곡은 지워요 */
+  if (isHost) { remove(syncRef).catch(() => {}); isHost = false; }   /* 기준자가 나가면 다음 사람이 이어받아요 */
   inGame = false;
   setCtl(false);
   try { yt && yt.pauseVideo(); } catch (e) {}
