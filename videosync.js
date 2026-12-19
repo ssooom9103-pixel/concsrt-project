@@ -27,7 +27,7 @@ export function createSync(opt) {
      } */
   const S = { lead: 0.7, lastSeek: -1e9, loadedKey: null, learn: false, rate: 1, last: "-", loadedAt: -1e9 };
   const log = (t) => { S.last = t; try { opt.onLog && opt.onLog(t); } catch (e) {} };
-  const TOL_SEEK = 2, SEEK_GAP = 5000;          /* 배속은 쓰지 않아요: 1.5초 넘게 어긋나면 위치만 옮겨요 */
+  const TOL_SEEK = 2, SEEK_GAP = 3000;          /* 배속은 쓰지 않아요: 1.5초 넘게 어긋나면 위치만 옮겨요 */
 
   function pos() {                                       /* 지금 나와야 할 위치(초). 모르면 null */
     const T = opt.getTarget(); if (!T) return null;
@@ -44,7 +44,7 @@ export function createSync(opt) {
     log(`${why}: ${p.toFixed(1)}s로 이동 (앞당김 ${S.lead.toFixed(1)})`);
   }
   function load(P, T) {
-    S.loadedKey = T.key; S.lastSeek = opt.now(); S.rate = 1; S.loadedAt = opt.now();
+    S.loadedKey = T.key; S.lastSeek = opt.now(); S.fresh = true; S.rate = 1; S.loadedAt = opt.now();
     const p = pos();
     try { P.loadVideoById({ videoId: T.id, startSeconds: Math.max(0, (p == null ? T.a : p) + S.lead) }); } catch (e) {}
     log(`영상 불러옴: ${(p == null ? T.a : p).toFixed(1)}s부터`);
@@ -69,6 +69,7 @@ export function createSync(opt) {
       if (Math.abs(d) > 0.4 && Math.abs(d) < 8) { S.lead = Math.max(0, Math.min(8, S.lead - d * 0.85)); log(`앞당김 조정 → ${S.lead.toFixed(1)}`); }
     }
     const ad = Math.abs(d);
+    if (S.fresh) { S.fresh = false; if (ad > 1) { seek(P, p, "처음 재생 위치 바로잡기"); return; } }   /* 불러온 뒤 처음 재생될 때(광고 직후 포함) 엉뚱한 위치(예: 처음)면 기다리지 않고 바로 옮겨요 */
     setRate(P, 1);
     if (ad > TOL_SEEK && now - S.lastSeek > SEEK_GAP) seek(P, p, `차이 ${d.toFixed(1)}s`);
   }
