@@ -2,7 +2,7 @@
    연출표는 stage_cues.js 에 있어요. 이 파일은 연출표를 읽어서 실행하는 엔진이에요.
    운영자 계정으로 들어오면 왼쪽 위에 "🎛 연출" 버튼이 생겨요 (바로 눌러 보기 + 시간 기록). */
 
-const BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.16, speed: 0.5, swing: 0.18, tilt: 0.3, strobe: 0, fan: false, count: 12, bright: 1, wmul: 1, lenmul: 1, spread: 0, sweep: null };
+const BASE = { on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.16, speed: 0.5, swing: 0.08, tilt: 0.12, strobe: 0, fan: true, count: 12, bright: 1, wmul: 1, lenmul: 1, spread: 0, sweep: null, mask: null };
 /* 핀조명 이름표 (stage_cues.js 에서 pin: "이름" 으로 불러요) */
 export const PRESETS = {
   warm:    {},
@@ -16,9 +16,9 @@ export const PRESETS = {
   red:     { color: 0xff3b3b, opacity: 0.2 },
   white:   { color: 0xffffff, opacity: 0.2 },
   rainbow: { rainbow: true, opacity: 0.2, speed: 0.8, swing: 0.25 },
-  sweep:   { opacity: 0.2, speed: 1.3, swing: 0.45 },
+  sweep:   { opacity: 0.2, speed: 1.3, swing: 0.45, fan: false, tilt: 0.3 },
   fan:     { fan: true, opacity: 0.19, speed: 0.4, tilt: 0.15 },
-  strobe:  { color: 0xffffff, opacity: 0.2, strobe: 5, speed: 1.6, swing: 0.3 },
+  strobe:  { color: 0xffffff, opacity: 0.2, strobe: 5, speed: 1.6, swing: 0.2 },
 };
 /* 배경조명 이름표: 무대 전체의 밝기(dim 0=밝음 ~ 1=깜깜)와 색감(color/amount) — stage_cues.js 에서 bg: "이름" 으로 불러요 */
 export const BG = {
@@ -63,7 +63,7 @@ async function run(ctx) {
   const qual = () => { const q = ctx.getFxQuality ? ctx.getFxQuality() : "mid"; return q === "high" ? 1 : q === "off" ? 0 : 0.6; };
 
   /* ---------- 조명 ---------- */
-  const FLOOR_BASE = { bright: 1, on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.2, speed: 0.5, swing: 0.18, strobe: 0, aim: "both", count: 10 };
+  const FLOOR_BASE = { bright: 1, mask: null, on: true, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.2, speed: 0.5, swing: 0.18, strobe: 0, aim: "both", count: 10 };
   const applyFloor = (v) => {                                             // 바닥 핀조명 (바닥에서 위쪽/객석쪽)
     if (!ST.lights || !ST.lights.setFloor) return;
     if (v === "off" || v === false) { ST.lights.setFloor({ on: false }); return; }
@@ -71,8 +71,10 @@ async function run(ctx) {
     if (typeof v === "string") p = PRESETS[v] || {};
     else if (v && typeof v === "object") p = Object.assign({}, v.preset ? PRESETS[v.preset] : {}, v);
     delete p.preset; delete p.fan; delete p.tilt;
+    if (p.mask !== undefined) p.mask = normMask(p.mask, 14);
     ST.lights.setFloor(Object.assign({}, FLOOR_BASE, p));
   };
+  const normMask = (m, n) => (typeof m === "string" ? Array.from({ length: n }, (_, i) => (m[i] === "1" || m[i] === "●" ? 1 : 0)) : Array.isArray(m) ? Array.from({ length: n }, (_, i) => (m[i] ? 1 : 0)) : null);   // 자리별 켜짐: [1,0,1,…] 또는 "1010…" (왼쪽부터)
   const applyPin = (v) => {                                               // 천장 핀조명 (빛줄기)
     if (!ST.lights) return;
     if (v === "dim" || v === "blackout") { applyBg(v); return; }          // 예전 표기: lights: "blackout" 은 배경조명으로 보내요
@@ -80,6 +82,7 @@ async function run(ctx) {
     if (typeof v === "string") p = PRESETS[v] || {};
     else if (v && typeof v === "object") p = Object.assign({}, v.preset ? PRESETS[v.preset] : {}, v);
     delete p.preset; delete p.dim; delete p.bgColor; delete p.bgAmt;
+    if (p.mask !== undefined) p.mask = normMask(p.mask, 12);
     if (p.tiltDeg !== undefined) { p.tilt = p.tiltDeg * Math.PI / 180; delete p.tiltDeg; }      // 각도는 도(°) 단위로 적을 수 있어요 (0=바로 아래, 90=객석쪽 수평)
     if (p.sweep && typeof p.sweep === "object") p.sweep = { from: (p.sweep.from || 0) * Math.PI / 180, to: (p.sweep.to || 0) * Math.PI / 180, dur: p.sweep.dur || 10, mode: p.sweep.mode || "once" };
     ST.lights.set(Object.assign({}, BASE, p));
@@ -502,6 +505,22 @@ async function run(ctx) {
       if (extra) w.appendChild(extra);
       page.appendChild(w); refreshers.push(show); show();
     };
+    const dots = (page, label, n, getM, setM, getColor) => {            // ● ● ○ ● … 자리마다 눌러서 켜고 끄기
+      page.appendChild(mk("div", "margin:6px 0 3px;font:700 11.5px sans-serif;color:#dcd6ee;", label));
+      const w = mk("div", "display:flex;gap:3px;margin-bottom:4px;"), bs = [];
+      const paint = () => { const m = getM(), c = getColor(); for (let i = 0; i < n; i++) { bs[i].style.background = m[i] ? (c == null ? "#fff1a8" : hexOf(c)) : "#3a3550"; bs[i].style.opacity = m[i] ? 1 : 0.55; } };
+      for (let i = 0; i < n; i++) {
+        const b = mk("button", "flex:1;min-width:0;height:26px;border-radius:50%;border:2px solid #fff;padding:0;"); b.type = "button";
+        b.addEventListener("click", () => { const m = Array.from(getM()); m[i] = m[i] ? 0 : 1; setM(m); paint(); });
+        w.appendChild(b); bs.push(b);
+      }
+      page.appendChild(w);
+      const q = mk("div", "display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;");
+      const pat = (lab, f) => { const b = mk("button", BTN + "padding:5px 8px;font-size:11px;", lab); b.type = "button"; b.addEventListener("click", () => { setM(Array.from({ length: n }, (_, i) => (f(i) ? 1 : 0))); paint(); }); q.appendChild(b); };
+      pat("모두 켜기", () => true); pat("모두 끄기", () => false); pat("홀수 자리", (i) => i % 2 === 0); pat("짝수 자리", (i) => i % 2 === 1);
+      pat("가운데만", (i) => Math.abs(i - (n - 1) / 2) < n / 6); pat("양끝만", (i) => Math.abs(i - (n - 1) / 2) >= n / 3);
+      page.appendChild(q); refreshers.push(paint); paint();
+    };
     const small = (label, fn) => { const b = mk("button", BTN + "padding:6px 9px;font-size:11.5px;", label); b.type = "button"; b.addEventListener("click", fn); return b; };
     const setL = (o) => { if (ST.lights) ST.lights.set(o); };
     const setF = (o) => { if (ST.lights && ST.lights.setFloor) ST.lights.setFloor(o); };
@@ -523,7 +542,8 @@ async function run(ctx) {
     slider(pStudio, "밝기(심·끝빛)", 0, 2.5, 0.05, () => LG().bright, (x) => setL({ bright: x }));
     slider(pStudio, "굵기", 0.3, 3, 0.05, () => LG().wmul, (x) => setL({ wmul: x }), (x) => "×" + round2(x));
     slider(pStudio, "길이", 0.2, 1.3, 0.05, () => LG().lenmul, (x) => setL({ lenmul: x }), (x) => "×" + round2(x));
-    slider(pStudio, "개수", 2, 12, 1, () => LG().count, (x) => setL({ count: x }), (x) => x + "개");
+    dots(pStudio, "빛줄기 자리 (왼쪽→오른쪽, 누르면 켜고 끔)", 12, () => { const L = LG(); return L.mask || Array.from({ length: 12 }, (_, i) => (i < (L.count == null ? 12 : L.count) ? 1 : 0)); }, (m) => setL({ mask: m }), () => LG().color);
+    toggle(pStudio, "모양: 가운데 곧게·양끝 펼침", () => LG().fan, (x) => setL({ fan: x }));
     slider(pStudio, "각도(앞뒤)", 0, 80, 1, () => deg(LG().tilt || 0), (x) => setL({ tilt: rad(x), sweep: null }), (x) => x + "°");
     hint(pStudio, "0°=바로 아래, 80°=객석쪽으로 거의 수평");
     slider(pStudio, "벌림/모음", -0.4, 0.6, 0.02, () => LG().spread, (x) => setL({ spread: x }));
@@ -569,7 +589,7 @@ async function run(ctx) {
     colorRow(pStudio, "색", () => FG().color, (c) => { setF({ on: true, color: c, colors: null, rainbow: false }); refreshAll(); });
     slider(pStudio, "투명도(진하기)", 0.02, 0.5, 0.01, () => FG().opacity, (x) => setF({ opacity: x }));
     slider(pStudio, "밝기(심·끝빛)", 0, 2.5, 0.05, () => FG().bright == null ? 1 : FG().bright, (x) => setF({ bright: x }));
-    slider(pStudio, "개수", 2, 14, 1, () => FG().count, (x) => setF({ count: x }), (x) => x + "개");
+    dots(pStudio, "바닥 조명 자리 (왼쪽→오른쪽)", 14, () => { const F = FG(); return F.mask || Array.from({ length: 14 }, (_, i) => (i < (F.count == null ? 14 : F.count) ? 1 : 0)); }, (m) => setF({ mask: m, on: true }), () => FG().color);
     slider(pStudio, "흔들림 속도", 0, 3, 0.05, () => FG().speed, (x) => setF({ speed: x }));
     slider(pStudio, "흔들림 폭", 0, 0.8, 0.01, () => FG().swing, (x) => setF({ swing: x }));
     const aimRow = mk("div", "display:flex;gap:5px;margin:5px 0;");
@@ -588,14 +608,14 @@ async function run(ctx) {
       const L = LG(), F = FG(), P = LP(), cue = {};
       if (!L.on) cue.ceil = "off";
       else {
-        const o = { opacity: round2(L.opacity), bright: round2(L.bright), wmul: round2(L.wmul), lenmul: round2(L.lenmul), count: L.count, tiltDeg: deg(L.tilt), spread: round2(L.spread), speed: round2(L.speed), swing: round2(L.swing) };
+        const o = { opacity: round2(L.opacity), bright: round2(L.bright), wmul: round2(L.wmul), lenmul: round2(L.lenmul), fan: !!L.fan, mask: Array.from({ length: 12 }, (_, i) => (L.mask ? (L.mask[i] ? 1 : 0) : i < (L.count == null ? 12 : L.count) ? 1 : 0)), tiltDeg: deg(L.tilt), spread: round2(L.spread), speed: round2(L.speed), swing: round2(L.swing) };
         if (L.rainbow) o.rainbow = true; else o.color = L.color;
         if (L.strobe) o.strobe = L.strobe;
         if (L.sweep) o.sweep = { from: deg(L.sweep.from), to: deg(L.sweep.to), dur: L.sweep.dur, mode: L.sweep.mode };
         cue.ceil = o;
       }
       cue.lamp = P.on === false ? "off" : { color: P.color == null ? null : P.color, bright: round2(P.bright) };
-      cue.floor = !F.on ? "off" : { color: F.color, opacity: round2(F.opacity), bright: round2(F.bright == null ? 1 : F.bright), aim: F.aim, count: F.count, speed: round2(F.speed), swing: round2(F.swing) };
+      cue.floor = !F.on ? "off" : { color: F.color, opacity: round2(F.opacity), bright: round2(F.bright == null ? 1 : F.bright), aim: F.aim, mask: Array.from({ length: 14 }, (_, i) => (F.mask ? (F.mask[i] ? 1 : 0) : i < (F.count == null ? 14 : F.count) ? 1 : 0)), speed: round2(F.speed), swing: round2(F.swing) };
       cue.bg = { dim: round2(L.dim || 0), bgColor: L.bgColor == null ? 0xffffff : L.bgColor, bgAmt: round2(L.bgAmt || 0) };
       note(cue);
     }));
@@ -647,6 +667,11 @@ async function run(ctx) {
     refreshHook = refreshAll;
     pages[0].tb.click();
   };
+  let adWas = false;
+  setInterval(() => {                                                     // 광고가 나오는 동안은 핀조명을 모두 꺼요 (끝나면 원래대로)
+    let ad = false; try { ad = !!(ctx.isAd && ctx.isAd()); } catch (x) {}
+    if (ad !== adWas && ST.lights) { adWas = ad; ST.lights.set({ suspend: ad }); if (ST.lights.setFloor) ST.lights.setFloor({ suspend: ad }); }
+  }, 250);
   setInterval(() => {
     const show = ctx.getInGame && ctx.getInGame() && ctx.getIsAdmin && ctx.getIsAdmin();
     if (show && !panel) buildPanel();
