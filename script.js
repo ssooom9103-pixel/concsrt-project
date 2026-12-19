@@ -17,7 +17,7 @@ const firebaseConfig = {
   messagingSenderId: "373254483778",
   appId: "1:373254483778:web:55794f78f77ce62e5c22db"
 };
-const VIDEO_ID = "CHLcfBuO9i8";
+const VIDEO_ID = "fLzOw2Lv7LM";
 const ROOM = "main";
 const SHOW_DEBUG = true;
 const SHOW_BAND_DUMMY = true;
