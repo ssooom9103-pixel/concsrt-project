@@ -5,7 +5,7 @@
    - 예약 곡이 끝나면 다음 예약 곡이 이어지고, 예약이 없으면 기본 영상이 반복돼요
    - DB: rooms/<방>/queue/<키> = { u(예약자 uid), n(이름), s(영상 ID), ti(제목), t(예약 시각) }
    ============================================================ */
-import { push, set, remove } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
+import { push, set, remove, onDisconnect } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-database.js";
 
 export async function init(ctx) {
   const { PH, EXT, toast, queueRef } = ctx;
@@ -54,6 +54,7 @@ export async function init(ctx) {
     try {
       const r = push(queueRef);
       await set(r, { u: me(), n: (ctx.getMyName() || "관객").slice(0, 20), s: song.id, a: song._a, b: song._b, ti: String(song.title || "").slice(0, 60), t: ctx.serverNow() });
+      try { onDisconnect(r).remove(); } catch (e) {}                          /* 브라우저를 그냥 닫아도 내 대기 예약은 사라져요 */
       toast(`🎵 "${song.title}" 예약했어요`);
     } catch (e) { toast("예약하지 못했어요 (Firebase 규칙 확인 필요)"); console.log(e); }
     busy = false;
