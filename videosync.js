@@ -32,7 +32,7 @@ export function createSync(opt) {
   function pos() {                                       /* 지금 나와야 할 위치(초). 모르면 null */
     const T = opt.getTarget(); if (!T) return null;
     const sec = T.a + (opt.now() - T.startAt) / 1000;
-    if (T.loop) { if (!T.dur) return null; return ((sec % T.dur) + T.dur) % T.dur; }
+    if (T.loop) { if (!T.dur) return sec; return ((sec % T.dur) + T.dur) % T.dur; }   /* 길이를 아직 모르면 반복 없이 흐른 시간 그대로 */
     const top = T.top || Infinity;
     return Math.max(T.a, Math.min(sec, top - 0.3));
   }
