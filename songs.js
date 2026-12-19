@@ -19,6 +19,13 @@
 export const SONGS = [
   { id: "fLzOw2Lv7LM", title: "테스트 1", artist: "" },      /* dur: "분:초" 를 알면 꼭 적어 주세요 (예: dur: "3:20", ) */
   { id: "jOCUudqfW5g", title: "테스트 2", artist: "" },
+  { id: "CHLcfBuO9i8", dur: "9:26", title: "곡 1", artist: "", tracks: [
+      { title: "곡 1-1 (임시)", start: "0:00", end: "1:00" },
+      { title: "곡 1-2 (임시)", start: "1:00", end: "2:00" },
+    ] },
+  { id: "_V1JxycIjzE", dur: "3:44", title: "곡 2", artist: "" },
+  { id: "P7WuNFVA9D0", dur: "12:14", title: "곡 3", artist: "" },
+  { id: "v8UP_9KCysg", dur: "10:31", title: "곡 4", artist: "" },
 ];
 
 /* 예약 규칙 */
