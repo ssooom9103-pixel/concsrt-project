@@ -606,7 +606,7 @@ export function buildExterior(THREE, scene, P) {
     }
     /* 바닥 핀조명: 무대 앞쪽 바닥에서 위쪽 또는 객석쪽으로 비춰요 (기본은 꺼져 있어요, effects.js 가 켜요) */
     const NF = 14;
-    const LF = { on: false, count: NF, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.26, speed: 0.5, swing: 0.18, strobe: 0, aim: "both", bright: 1, mask: null, suspend: false };
+    const LF = { on: false, count: NF, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.26, speed: 0.5, swing: 0.1, strobe: 0, bright: 1, wmul: 1, lenmul: 0.5, tilt: 0, spread: 0, sweep: null, mask: null, suspend: false };
     const fbeams = [], fixtures = [];
     const fixGeo = new THREE.BoxGeometry(1.2, 0.34, 0.5);
     for (let i = 0; i < NF; i++) {
@@ -654,14 +654,25 @@ export function buildExterior(THREE, scene, P) {
         if (L.strobe > 0) op *= (Math.sin(t * L.strobe * Math.PI * 2 + i) > 0 ? 1.6 : 0.1);
         setBeam(B, tmpC, op, L.bright);
       });
+      let ftilt = LF.tilt;                                                    // 바닥 조명도 천장 조명과 똑같이: 각도 움직임(sweep)
+      const fs = LF.sweep;
+      if (fs && fs.dur > 0) {
+        if (fs._t0 == null) fs._t0 = t;
+        let u = (t - fs._t0) / fs.dur;
+        if (fs.mode === "loop") u = u % 1; else if (fs.mode === "pingpong") { u = u % 2; u = u > 1 ? 2 - u : u; } else u = Math.min(1, u);
+        u = u * u * (3 - 2 * u);
+        ftilt = fs.from + (fs.to - fs.from) * u;
+      }
+      LF._tiltNow = ftilt;
       fbeams.forEach((B, i) => {
         const g = B.g, show = LF.on && !LF.suspend && (LF.mask ? !!LF.mask[i] : i < Math.min(LF.count, NF));
         g.visible = show; fixtures[i].color.setHex(show ? 0xffffff : 0x222226);
         if (!show) return;
-        const sp = LF.speed, sw = LF.swing, toCrowd = LF.aim === "crowd" || (LF.aim !== "up" && i % 2 === 0);
-        const side = (i - (NF - 1) / 2);
-        if (toCrowd) { setLen(B, 1); g.rotation.x = 1.38 + Math.sin(t * sp + i) * sw * 0.5; g.rotation.z = Math.sin(t * sp * 0.9 + i * 1.3) * sw * 1.0 - side * 0.02; }   // 객석 위를 낮게 스치듯 비춰요
-        else { setLen(B, 12 / 24); g.rotation.x = Math.sin(t * sp + i) * sw * 0.4; g.rotation.z = -side * 0.035 + Math.sin(t * sp * 0.8 + i * 1.3) * sw * 0.5; }   // 위쪽 빛은 짧게, 안쪽으로 모여서 무대 밖으로 안 나가요
+        setWide(B, LF.wmul == null ? 1 : LF.wmul); setLen(B, LF.lenmul == null ? 0.5 : LF.lenmul);
+        const sp = LF.speed, sw = LF.swing, side = (i - (NF - 1) / 2);
+        // 각도 0 = 바로 위, 80° = 객석쪽으로 거의 수평 (양끝은 바깥으로 살짝 펼쳐져요, 벌림으로 조절)
+        g.rotation.x = Math.max(-0.05, ftilt + Math.sin(t * sp + i) * sw * 0.4);
+        g.rotation.z = -side * (0.035 + (LF.spread || 0) * 0.1) + Math.sin(t * sp * 0.8 + i * 1.3) * sw * 0.5;
         if (LF.rainbow) tmpC.setHSL(((t * 0.08 + i / NF) % 1), 0.9, 0.6);
         else if (LF.colors && LF.colors.length) tmpC.setHex(LF.colors[i % LF.colors.length]);
         else tmpC.setHex(LF.color);
