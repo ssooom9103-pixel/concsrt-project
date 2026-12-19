@@ -566,9 +566,9 @@ export function buildExterior(THREE, scene, P) {
     };
     const WHITE_ = new THREE.Color(1, 1, 1), tmpC = new THREE.Color();
     const setBeam = (B, color, op) => {                                  // 색과 진하기 적용 (심은 색을 하얗게 섞어요)
-      B.out.color.copy(color); B.out.opacity = Math.min(1, op * 1.05);
-      B.core.color.copy(color).lerp(WHITE_, 0.45); B.core.opacity = Math.min(1, op * 2.3);
-      B.glow.color.copy(color).lerp(WHITE_, 0.35); B.glow.opacity = Math.min(1, 0.2 + op * 2.2);
+      B.out.color.copy(color); B.out.opacity = Math.min(1, op * 1.4);
+      B.core.color.copy(color).lerp(WHITE_, 0.45); B.core.opacity = Math.min(1, op * 3.0);
+      B.glow.color.copy(color).lerp(WHITE_, 0.35); B.glow.opacity = Math.min(1, 0.25 + op * 2.6);
     };
     const setLen = (B, s) => { if (B.s === s) return; B.s = s; for (const c of B.cones) { c.scale.y = s; c.position.y = (B.up ? 1 : -1) * B.len / 2 * s; } };   // 빛줄기 길이만 줄이고 늘려요
     const beams = [];
