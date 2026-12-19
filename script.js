@@ -250,7 +250,10 @@ ready.then(() => {
 
 async function ensureVideoStart() {
   const res = await runTransaction(videoRef, (cur) => {
-    if (cur && cur.id && cur.startAt && (cur.qk || cur.id === VIDEO_ID)) return cur;      /* 기본 영상이 바뀌었으면 옛 영상은 버려요 */
+    if (cur && cur.id && cur.startAt && (cur.qk || cur.id === VIDEO_ID)) {
+      if (cur.pa) { const n = Object.assign({}, cur); n.startAt = cur.startAt + Math.max(0, serverNow() - cur.pa); delete n.pa; return n; }   /* 아무도 없는 동안 멈춰 둔 시간만큼 뒤로 밀어서, 나가기 전 위치에서 이어져요 */
+      return cur;
+    }                                                              /* 기본 영상이 바뀌었으면 옛 영상은 버려요 */
     return { id: VIDEO_ID, startAt: serverNow(), qk: "", bu: "", by: "", ti: "" };
   });
   const v = res.snapshot.val();
@@ -1821,6 +1824,8 @@ $("enterBtn").addEventListener("click", async () => {
   }
 });
 $("exitBtn").addEventListener("click", () => {
+  /* 내가 마지막 한 명이면 곡을 멈춰 둬요 (다시 들어오면 나가기 전 위치에서 이어져요) */
+  try { if (inGame && Object.keys(lastPlayers || {}).filter((k) => k !== myId).length === 0 && curNow && !videoOff) set(ref(db, `rooms/${ROOM}/video/pa`), serverNow()).catch(() => {}); } catch (e) {}
   inGame = false;
   setCtl(false);
   try { yt && yt.pauseVideo(); } catch (e) {}
