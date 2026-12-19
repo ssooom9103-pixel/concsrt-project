@@ -183,7 +183,7 @@ function updateVideoQuad() {
 /* ============ 6. 유튜브 + 동기화 ============ */
 let yt = null, ytReady = false, videoStart = null, inGame = false, videoOff = false;
 /* 지금 재생 중인 영상: rooms/<방>/video = { id, startAt, qk(예약 번호, 비면 기본 영상), bu(예약자 uid), by(예약자 이름), ti(제목) } */
-let curVideoId = VIDEO_ID, curNow = null, loadedId = VIDEO_ID + "|";
+let curVideoId = VIDEO_ID, curNow = null;
 const nowKey = () => curVideoId + "|" + ((curNow && curNow.qk) || "");   /* 같은 영상의 다른 구간도 새로 불러오도록 */
 const segA = () => (curNow && curNow.qk && curNow.a) || 0, segB = () => (curNow && curNow.qk && curNow.b) || 0;   /* 영상 안의 구간(초) */
 const queueRef = ref(db, `rooms/${ROOM}/queue`);
@@ -263,11 +263,7 @@ async function ensureVideoStart() {
 /* 지금 곡을 화면에 맞춰요 (곡이 바뀌었으면 새로 불러오고, 아니면 위치만 맞춰요) */
 function applyVideo() {
   if (!ytReady || videoStart == null) return;
-  if (loadedId !== nowKey()) {
-    loadedId = nowKey();
-    try { yt.loadVideoById({ videoId: curVideoId, startSeconds: Math.max(0, segA() + (serverNow() - videoStart) / 1000 + seekLead) }); } catch (e) {}
-    setTimeout(() => { if (inGame) syncVideo(true); }, 1500);
-  } else syncVideo(true);
+  vsync.force();                                                 /* 곡이 바뀌었으면 새로 불러오고, 같은 곡이면 위치만 맞춰요 */
 }
 function announceSong(v) {
   if (v.qk) toast(`🎵 ${v.ti || "다음 곡"}${v.by ? " · 예약: " + v.by : ""}`);
@@ -296,7 +292,7 @@ function checkQueueStart() {
   if (pendingQueue().length) setTimeout(() => { if (inGame && curNow && !curNow.qk && pendingQueue().length) advanceSong(""); }, 300 + Math.random() * 1200);
 }
 setInterval(() => {                                                 /* 예약 곡이 끝났는데 아무도 못 넘겼을 때 대비 (서버 시계 기준) */
-  if (!inGame || !ytReady || !curNow || !curNow.qk || videoStart == null || loadedId !== nowKey()) return;
+  if (!inGame || !ytReady || !curNow || !curNow.qk || videoStart == null || vsync.loadedKey() !== nowKey()) return;
   try {
     const b = segB(), el = (serverNow() - videoStart) / 1000;
     if (b > 0) { if (el >= b - segA() + 1.5) advanceSong(curNow.qk); }                                /* 구간 곡: 서버 시계로 끝을 정해요 */
@@ -327,92 +323,22 @@ const durCfg = {};                                              /* songs.js 의 
 const toSecs = (v) => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const p = String(v).trim().split(":").map(Number); return p.some((x) => !isFinite(x)) ? 0 : p.reduce((a, x) => a * 60 + x, 0); };
 import("./songs.js?t=" + Date.now()).then((m) => { for (const s of (m.SONGS || [])) if (s.dur) durCfg[s.id] = toSecs(s.dur); }).catch(() => {});
 const getDur = () => durCfg[curVideoId] || knownDur() || 0;
-/* 먼저 들어온 사람(기준자)의 재생 위치를 따라가요. 기준자 정보가 없거나 오래됐거나 서버 시계와 너무 다르면 서버 시계로 맞춰요 */
-const syncRef = ref(db, `rooms/${ROOM}/sync`);
-let hostSync = null, isHost = false, claiming = false;
-const HOST_FRESH = 8000;
-const hostUsable = () => !!(hostSync && !isHost && hostSync.k === nowKey() && videoStart != null && hostSync.at >= videoStart && serverNow() - hostSync.at <= HOST_FRESH);
-function expectedPos() {
-  const c = clockPos();
-  if (c == null || !hostUsable()) return c;
-  let h = hostSync.pos + (serverNow() - hostSync.at) / 1000;
-  const dur = getDur();
-  if (curNow && curNow.qk) { const top = segB() > 0 ? (dur ? Math.min(segB(), dur) : segB()) : (dur || Infinity); h = Math.max(segA(), Math.min(h, top - 0.3)); }
-  else if (dur) h = ((h % dur) + dur) % dur;
-  const gap = Math.abs(h - c);
-  return (gap <= 10 || (dur && Math.abs(gap - dur) <= 10)) ? h : c;          /* 기준자가 시계와 10초 넘게 다르면(광고 등) 믿지 않아요 */
-}
-function publishSync() {
-  if (!isHost || !inGame || !ytReady || videoOff || videoStart == null || adNow()) return;
-  try {
-    if (yt.getPlayerState() !== 1) return;
-    const pos = yt.getCurrentTime(), c = clockPos();
-    if (c == null || (Math.abs(pos - c) > 10 && !(getDur() && Math.abs(Math.abs(pos - c) - getDur()) <= 10))) return;   /* 시계와 너무 다르면 올리지 않아요 */
-    set(syncRef, { host: myId, pos, at: serverNow(), k: nowKey() }).catch(() => {});
-  } catch (e) {}
-}
-async function tryClaim() {
-  if (claiming || !inGame || !ytReady || videoOff || videoStart == null || !myId || adNow()) return;
-  try { if (yt.getPlayerState() !== 1) return; } catch (e) { return; }
-  claiming = true;
-  try {
-    const pos = yt.getCurrentTime();
-    const res = await runTransaction(syncRef, (cur) => {
-      if (cur && cur.host && serverNow() - cur.at <= 15000) return;
-      return { host: myId, pos, at: serverNow(), k: nowKey() };
-    });
-    if (res.committed) { try { onDisconnect(syncRef).remove(); } catch (e) {} }
-  } catch (e) {}
-  claiming = false;
-}
-ready.then(() => {
-  onValue(syncRef, (s) => { hostSync = s.val(); isHost = !!(hostSync && hostSync.host === myId); }, () => {});
-}).catch(() => {});
-function clockPos() {
-  const dur = getDur();
-  const sec = segA() + (serverNow() - videoStart) / 1000;
-  if (curNow && curNow.qk) {                                     /* 예약 곡: 반복 없이 끝에서 멈춰요 (길이를 몰라도 위치는 계산돼요) */
-    const top = segB() > 0 ? (dur ? Math.min(segB(), dur) : segB()) : (dur || Infinity);
-    return Math.max(segA(), Math.min(sec, top - 0.3));
-  }
-  if (!dur) return null;                                         /* 기본 영상은 반복해야 해서 길이를 알아야 해요 */
-  return ((sec % dur) + dur) % dur;
-}
-let seekLead = 0.6;                                              /* 위치를 옮기는 데 걸리는 시간만큼 앞으로 가요 (이 기기가 실제로 얼마나 늦는지 보고 스스로 조절해요) */
-let lastSeekAt = 0;
-function syncVideo(force) {
-  if (videoOff || !ytReady || videoStart == null) return;
-  if (loadedId !== nowKey()) { applyVideo(); return; }           /* 화면에 틀어진 영상이 지금 곡과 다르면 지금 곡을 새로 불러와요 */
-  if (adNow()) return;
-  const p = expectedPos();
-  if (p == null) { try { yt.playVideo(); } catch (e) {} return; }   /* 길이를 아직 모르면 일단 재생해서 알아내요 */
-  const now = Date.now();
-  try {
-    const st = yt.getPlayerState();
-    if (st === 1 && !adNow()) {                                  /* 옮긴 직후에도 계속 뒤처지면, 그만큼 더 앞으로 가서 옮기도록 배워요 */
-      const d = yt.getCurrentTime() - p;
-      if (now - lastSeekAt < 15000 && d < -0.8) seekLead = Math.min(6, seekLead + (-d) * 0.7);
-      else if (now - lastSeekAt < 15000 && d > 0.8) seekLead = Math.max(0.2, seekLead - d * 0.7);
-    }
-    if (!force) {
-      if (now - lastSeekAt < 3500) return;
-      if (st === 3) return;                                      /* 버퍼링 중 */
-      if (st === 1 && Math.abs(yt.getCurrentTime() - p) <= (isHost ? 8 : 1.5)) return;      /* 기준자는 자기 재생을 그대로 두고(8초 이내), 나머지가 기준자를 따라가요 */
-    }
-    lastSeekAt = now;
-    yt.seekTo(p + seekLead, true); yt.playVideo();
-  } catch (e) {}
-}
-setInterval(() => {                                              /* 2초마다 확인 */
-  if (!inGame || !ytReady || videoStart == null || ctl) return;
-  try {
-    const st = yt.getPlayerState();
-    if ([-1, 0, 2, 5].includes(st)) { if (Date.now() - lastSeekAt > 2500) syncVideo(true); }   /* 멈춰 있거나 시작 전이면 다시 재생 */
-    else syncVideo(false);
-    if (isHost) publishSync();
-    else if (!hostSync || serverNow() - hostSync.at > 15000) tryClaim();                     /* 기준자가 없으면 내가 이어받아요 */
-  } catch (e) {}
-}, 2000);
+/* 영상 싱크는 videosync.js 가 맡아요: 기준은 서버 시계 하나뿐이고, 모두가 같은 계산으로 "지금 나와야 할 위치"를 따라가요 */
+import { createSync } from "./videosync.js";
+const vsync = createSync({
+  getPlayer: () => (ytReady ? yt : null),
+  now: () => serverNow(),
+  getTarget: () => {
+    if (videoStart == null) return null;
+    const dur = getDur(), isQ = !!(curNow && curNow.qk), b = segB();
+    return { key: nowKey(), id: curVideoId, startAt: videoStart, a: segA(), loop: !isQ, dur, top: isQ ? (b > 0 ? (dur ? Math.min(b, dur) : b) : (dur || 0)) : 0 };
+  },
+  isAd: () => adNow(),
+  isPaused: () => videoOff || !inGame || ctl || videoStart == null,
+});
+const syncVideo = (force) => { if (force) vsync.force(); else vsync.tick(); };
+const expectedPos = () => vsync.pos();
+setInterval(() => { try { vsync.tick(); } catch (e) {} }, 1000);
 
 /* 화면 조작 모드 */
 function setCtl(on) {
@@ -437,7 +363,7 @@ if (SHOW_DEBUG) {
   setInterval(() => {
     let st = "-", diff = "-";
     try {
-      if (ytReady) { st = yt.getPlayerState(); const p = videoStart == null ? null : expectedPos(); if (p != null) { const ct = yt.getCurrentTime(); diff = (ct - p).toFixed(1) + ` (현재 ${ct.toFixed(0)}s / 예상 ${p.toFixed(0)}s / 앞당김 ${seekLead.toFixed(1)})`; } }
+      if (ytReady) { st = yt.getPlayerState(); const p = videoStart == null ? null : expectedPos(); if (p != null) { const ct = yt.getCurrentTime(); diff = (ct - p).toFixed(1) + ` (현재 ${ct.toFixed(0)}s / 예상 ${p.toFixed(0)}s / 앞당김 ${vsync.state().lead.toFixed(1)} / ${vsync.state().last})`; } }
     } catch (e) {}
     dbg.textContent = `영상 ${_shown ? "표시" : "숨김(뒤쪽)"} | 상태 ${st} | 차이 ${diff}${adNow() ? " | 광고" : ""}`;
   }, 500);
@@ -1875,7 +1801,6 @@ $("enterBtn").addEventListener("click", async () => {
     try { onDisconnect(myRef).remove(); } catch (e) {}
     sendState(true);
     syncVideo(true);
-    setTimeout(tryClaim, 2500);
     applyPlayers(lastPlayers);
   } finally {
     entering = false;
@@ -1885,7 +1810,7 @@ $("exitBtn").addEventListener("click", () => {
   /* 내가 마지막 한 명이면 곡을 멈춰 둬요 (다시 들어오면 나가기 전 위치에서 이어져요) */
   try { if (inGame && Object.keys(lastPlayers || {}).filter((k) => k !== myId).length === 0 && curNow && !videoOff) set(ref(db, `rooms/${ROOM}/video/pa`), serverNow()).catch(() => {}); } catch (e) {}
   try { for (const it of pendingQueue()) if (it.u === myId) remove(ref(db, `rooms/${ROOM}/queue/${it.key}`)).catch(() => {}); } catch (e) {}   /* 나가면 내가 예약해 둔 대기 곡은 지워요 */
-  if (isHost) { remove(syncRef).catch(() => {}); isHost = false; }   /* 기준자가 나가면 다음 사람이 이어받아요 */
+  vsync.reset();                                                   /* 다시 들어오면 영상을 새로 불러와요 */
   inGame = false;
   setCtl(false);
   try { yt && yt.pauseVideo(); } catch (e) {}
