@@ -23,8 +23,9 @@ export const LIGHT = {
   width: 1.5,        // 빛줄기 굵기 (가운데 밝은 심은 이 값의 약 20%)
   length: 34,        // 빛줄기 길이
   speed: 0.5,        // 움직이는 속도 (0 = 멈춤)
-  swing: 0.18,       // 좌우로 흔들리는 폭 (0 = 안 흔들림)
-  tilt: 0.3,         // 앞쪽으로 기울어진 정도
+  swing: 0.08,       // 좌우로 흔들리는 폭 (0 = 안 흔들림)
+  tilt: 0.12,        // 앞쪽으로 기울어진 정도 (0 = 바로 아래)
+  fan: true,         // true = 가운데는 곧게, 양끝은 바깥으로 살짝 펼쳐지는 모양 / false = 엇갈려 움직이는 모양
 };
 
 const WOOD = 0xb98a5a, WOOD_D = 0x7a5434, WOOD_L = 0xd9b27c, CREAM = 0xfff3d6;
@@ -541,7 +542,7 @@ export function buildExterior(THREE, scene, P) {
     // 노란 십자 빛줄기 — 기본값은 맨 위 LIGHT, 영상 연출(effects.js)이 STAGE.lights.set(...)으로 바꿔요
     const NB = Math.max(LIGHT.count, 12);
     const L = { on: LIGHT.on, count: LIGHT.count, color: LIGHT.color, colors: null, rainbow: false, opacity: LIGHT.opacity,
-      speed: LIGHT.speed, swing: LIGHT.swing, tilt: LIGHT.tilt, strobe: 0, fan: false, dim: 0,
+      speed: LIGHT.speed, swing: LIGHT.swing, tilt: LIGHT.tilt, strobe: 0, fan: LIGHT.fan, dim: 0, mask: null, suspend: false,
       bright: 1, wmul: 1, lenmul: 1, spread: 0, sweep: null, lamp: { on: true, color: null, bright: 1 } };
     /* 실제 공연 조명처럼: 밝고 가는 심(안쪽) + 은은한 바깥 빛 + 조명 끝의 밝은 점. 멀어질수록 옅어져요 */
     const glowTex = canvasTex(64, 64, (g, w, h) => {
@@ -605,7 +606,7 @@ export function buildExterior(THREE, scene, P) {
     }
     /* 바닥 핀조명: 무대 앞쪽 바닥에서 위쪽 또는 객석쪽으로 비춰요 (기본은 꺼져 있어요, effects.js 가 켜요) */
     const NF = 14;
-    const LF = { on: false, count: NF, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.26, speed: 0.5, swing: 0.18, strobe: 0, aim: "both", bright: 1 };
+    const LF = { on: false, count: NF, color: 0xfff1a8, colors: null, rainbow: false, opacity: 0.26, speed: 0.5, swing: 0.18, strobe: 0, aim: "both", bright: 1, mask: null, suspend: false };
     const fbeams = [], fixtures = [];
     const fixGeo = new THREE.BoxGeometry(1.2, 0.34, 0.5);
     for (let i = 0; i < NF; i++) {
@@ -634,7 +635,7 @@ export function buildExterior(THREE, scene, P) {
       }
       L._tiltNow = tiltNow;
       beams.forEach((B, i) => {
-        const g = B.g, show = L.on && i < Math.min(L.count, NB);
+        const g = B.g, show = L.on && !L.suspend && (L.mask ? !!L.mask[i] : i < Math.min(L.count, NB));
         g.visible = show;
         if (!show) return;
         setWide(B, L.wmul == null ? 1 : L.wmul); setLen(B, L.lenmul == null ? 1 : L.lenmul);
@@ -654,7 +655,7 @@ export function buildExterior(THREE, scene, P) {
         setBeam(B, tmpC, op, L.bright);
       });
       fbeams.forEach((B, i) => {
-        const g = B.g, show = LF.on && i < Math.min(LF.count, NF);
+        const g = B.g, show = LF.on && !LF.suspend && (LF.mask ? !!LF.mask[i] : i < Math.min(LF.count, NF));
         g.visible = show; fixtures[i].color.setHex(show ? 0xffffff : 0x222226);
         if (!show) return;
         const sp = LF.speed, sw = LF.swing, toCrowd = LF.aim === "crowd" || (LF.aim !== "up" && i % 2 === 0);
