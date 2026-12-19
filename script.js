@@ -307,7 +307,16 @@ setInterval(() => {                                                 /* 예약 �
 const durCache = {};
 const knownDur = () => durCache[curVideoId] || 0;
 setInterval(() => { try { if (ytReady && yt.getPlayerState() === 1) { const d = yt.getDuration(); if (d > (durCache[curVideoId] || 0)) durCache[curVideoId] = d; } } catch (e) {} }, 1000);
-const adNow = () => { try { const vd = yt.getVideoData && yt.getVideoData(); return !!(vd && vd.video_id && vd.video_id !== curVideoId); } catch (e) { return false; } };   /* 광고가 나오는 중이면 위치 맞추기를 쉬어요 */
+let adSince = 0;
+const adNow = () => {                                              /* 광고가 나오는 중인지 (영상 ID 가 다르게 읽히면 광고). 60초 넘게 계속 그러면 오판으로 보고 무시해요 */
+  try {
+    const vd = yt.getVideoData && yt.getVideoData();
+    const mismatch = !!(vd && vd.video_id && vd.video_id !== curVideoId);
+    if (!mismatch) { adSince = 0; return false; }
+    if (!adSince) adSince = Date.now();
+    return Date.now() - adSince < 60000;
+  } catch (e) { return false; }
+};   /* 광고가 나오는 중이면 위치 맞추기를 쉬어요 */
 /* ============ 영상 위치 맞추기 (정리판) ============
    규칙 1) 기준은 하나: 곡이 시작된 시각(videoStart, 서버 시계)으로 "지금 나와야 할 위치"를 계산해요.
    규칙 2) 위치를 옮기는 함수는 syncVideo 하나뿐이에요. 재생 중일 때는 1.5초 넘게 어긋났을 때만, 마지막으로 옮긴 지 4초가 지났을 때만 옮겨요.
@@ -1826,6 +1835,7 @@ $("enterBtn").addEventListener("click", async () => {
 $("exitBtn").addEventListener("click", () => {
   /* 내가 마지막 한 명이면 곡을 멈춰 둬요 (다시 들어오면 나가기 전 위치에서 이어져요) */
   try { if (inGame && Object.keys(lastPlayers || {}).filter((k) => k !== myId).length === 0 && curNow && !videoOff) set(ref(db, `rooms/${ROOM}/video/pa`), serverNow()).catch(() => {}); } catch (e) {}
+  try { for (const it of pendingQueue()) if (it.u === myId) remove(ref(db, `rooms/${ROOM}/queue/${it.key}`)).catch(() => {}); } catch (e) {}   /* 나가면 내가 예약해 둔 대기 곡은 지워요 */
   inGame = false;
   setCtl(false);
   try { yt && yt.pauseVideo(); } catch (e) {}
