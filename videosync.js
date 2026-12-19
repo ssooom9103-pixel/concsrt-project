@@ -27,7 +27,7 @@ export function createSync(opt) {
      } */
   const S = { lead: 0.8, lastSeek: -1e9, loadedKey: null, learn: false, rate: 1, last: "-", loadedAt: -1e9 };
   const log = (t) => { S.last = t; try { opt.onLog && opt.onLog(t); } catch (e) {} };
-  const TOL_OK = 0.4, TOL_SEEK = 2.5, SEEK_GAP = 5000;
+  const TOL_SEEK = 1.5, SEEK_GAP = 4000;          /* 배속은 쓰지 않아요: 1.5초 넘게 어긋나면 위치만 옮겨요 */
 
   function pos() {                                       /* 지금 나와야 할 위치(초). 모르면 null */
     const T = opt.getTarget(); if (!T) return null;
@@ -69,9 +69,8 @@ export function createSync(opt) {
       if (Math.abs(d) > 0.4 && Math.abs(d) < 8) { S.lead = Math.max(0, Math.min(8, S.lead - d * 0.85)); log(`앞당김 조정 → ${S.lead.toFixed(1)}`); }
     }
     const ad = Math.abs(d);
-    if (ad > TOL_SEEK) { setRate(P, 1); if (now - S.lastSeek > SEEK_GAP) seek(P, p, `차이 ${d.toFixed(1)}s`); return; }
-    if (ad > TOL_OK) setRate(P, d < 0 ? 1.25 : 0.75);
-    else if (ad < 0.15) setRate(P, 1);
+    setRate(P, 1);
+    if (ad > TOL_SEEK && now - S.lastSeek > SEEK_GAP) seek(P, p, `차이 ${d.toFixed(1)}s`);
   }
   return {
     tick: () => tick(false),
