@@ -265,7 +265,7 @@ function applyVideo() {
   if (!ytReady || videoStart == null) return;
   if (loadedId !== nowKey()) {
     loadedId = nowKey();
-    try { yt.loadVideoById({ videoId: curVideoId, startSeconds: Math.max(0, segA() + (serverNow() - videoStart) / 1000 + 0.6) }); } catch (e) {}
+    try { yt.loadVideoById({ videoId: curVideoId, startSeconds: Math.max(0, segA() + (serverNow() - videoStart) / 1000 + seekLead) }); } catch (e) {}
     setTimeout(() => { if (inGame) syncVideo(true); }, 1500);
   } else syncVideo(true);
 }
@@ -337,7 +337,7 @@ function expectedPos() {
   if (!dur) return null;                                         /* 기본 영상은 반복해야 해서 길이를 알아야 해요 */
   return ((sec % dur) + dur) % dur;
 }
-const SEEK_LEAD = 0.4;                                           /* 위치를 옮기는 데 걸리는 시간만큼 조금 앞으로 가요 */
+let seekLead = 0.6;                                              /* 위치를 옮기는 데 걸리는 시간만큼 앞으로 가요 (이 기기가 실제로 얼마나 늦는지 보고 스스로 조절해요) */
 let lastSeekAt = 0;
 function syncVideo(force) {
   if (videoOff || !ytReady || videoStart == null) return;
@@ -348,13 +348,18 @@ function syncVideo(force) {
   const now = Date.now();
   try {
     const st = yt.getPlayerState();
+    if (st === 1 && !adNow()) {                                  /* 옮긴 직후에도 계속 뒤처지면, 그만큼 더 앞으로 가서 옮기도록 배워요 */
+      const d = yt.getCurrentTime() - p;
+      if (now - lastSeekAt < 15000 && d < -0.8) seekLead = Math.min(6, seekLead + (-d) * 0.7);
+      else if (now - lastSeekAt < 15000 && d > 0.8) seekLead = Math.max(0.2, seekLead - d * 0.7);
+    }
     if (!force) {
-      if (now - lastSeekAt < 4000) return;
+      if (now - lastSeekAt < 3500) return;
       if (st === 3) return;                                      /* 버퍼링 중 */
       if (st === 1 && Math.abs(yt.getCurrentTime() - p) <= 1.5) return;
     }
     lastSeekAt = now;
-    yt.seekTo(p + SEEK_LEAD, true); yt.playVideo();
+    yt.seekTo(p + seekLead, true); yt.playVideo();
   } catch (e) {}
 }
 setInterval(() => {                                              /* 2초마다 확인 */
@@ -389,7 +394,7 @@ if (SHOW_DEBUG) {
   setInterval(() => {
     let st = "-", diff = "-";
     try {
-      if (ytReady) { st = yt.getPlayerState(); const p = videoStart == null ? null : expectedPos(); if (p != null) { const ct = yt.getCurrentTime(); diff = (ct - p).toFixed(1) + ` (현재 ${ct.toFixed(0)}s / 예상 ${p.toFixed(0)}s)`; } }
+      if (ytReady) { st = yt.getPlayerState(); const p = videoStart == null ? null : expectedPos(); if (p != null) { const ct = yt.getCurrentTime(); diff = (ct - p).toFixed(1) + ` (현재 ${ct.toFixed(0)}s / 예상 ${p.toFixed(0)}s / 앞당김 ${seekLead.toFixed(1)})`; } }
     } catch (e) {}
     dbg.textContent = `영상 ${_shown ? "표시" : "숨김(뒤쪽)"} | 상태 ${st} | 차이 ${diff}${adNow() ? " | 광고" : ""}`;
   }, 500);
