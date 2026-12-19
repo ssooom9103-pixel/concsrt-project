@@ -9,9 +9,10 @@
                   sweep: { from: 70, to: 0, dur: 20, mode: "once" }  ← 각도가 70°에서 0°로 20초 동안 천천히 움직여요 (mode: "once" 한 번 / "pingpong" 왕복 / "loop" 반복) })
                 (자리별 켜고 끄기: mask: [1,1,0,1,1,1,1,1,1,0,1,1]  ← 왼쪽부터 12자리, 1=켜짐 0=꺼짐 / fan: true 가운데 곧게·양끝 펼침, false 엇갈려 움직임)
      lamp     : 🏮 천장 조명기구(렌즈) → "off"(끄기) / "on"(원래 색) / 0xff66aa (색) / [0xff66aa, 0x66aaff] (번갈아) / { on: true, color: 0xff66aa, bright: 1 }
-     floor    : 🔦 바닥 핀조명(무대 바닥에서 위쪽·객석쪽으로 비추는 빛줄기, 기본은 꺼져 있어요)
-                "off" / 색 이름 "pink" "blue" … (위쪽과 객석쪽을 번갈아) / { preset: "pink", aim: "up" } 위쪽만 / { preset: "gold", aim: "crowd" } 객석쪽만
-                (aim: "up" 위쪽, "crowd" 객석쪽, "both" 번갈아. opacity, speed, swing, color, count 도 세부 조절 가능)
+     floor    : 🔦 바닥 핀조명(무대 바닥에서 올라오는 빛줄기, 기본은 꺼져 있어요) — 천장 핀조명(ceil)과 똑같은 항목으로 조절해요
+                "off" / 색 이름 "pink" "blue" … / { color: 0xff66aa, opacity: 0.3, bright: 1.5, wmul: 1, lenmul: 0.5, tiltDeg: 0(0=바로 위 ~ 80=객석쪽 수평),
+                  spread: 0, speed: 0.5, swing: 0.1, mask: [1,0,1,…14자리], sweep: { from: 0, to: 70, dur: 20, mode: "once" } }
+                (예전 aim: "up" / "crowd" 표기도 그대로 써져요)
      bg       : 🌈 배경조명(무대 전체의 밝기·색감) → "normal" "dim"(조금 어둡게) "dark"(많이 어둡게) "blackout"(깜깜) "pink" "red" "gold" "green" "blue" "purple"
                 (세부 조절: { dim: 0.4, bgColor: 0xff9cc0, bgAmt: 0.6 }  dim 0=밝음 ~ 1=깜깜, bgAmt 0=색 없음 ~ 1=진하게)
      confetti : 알록달록 콘페티 — 무대 바닥 구역에서 객석쪽으로 쏴요. "burst"(전체 구역) / 2(크게) / "rain"(비 시작) / "stop"(비 멈춤)
