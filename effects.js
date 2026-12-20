@@ -394,6 +394,32 @@ async function run(ctx) {
     recBtn.addEventListener("click", () => { rec = !rec; recBtn.textContent = rec ? "● 기록 중" : "● 기록 꺼짐"; recBtn.style.background = rec ? "#c0392b" : "#444"; });
     top.appendChild(timeEl); top.appendChild(recBtn); panel.appendChild(top);
 
+    /* ── 영상 진행바 (유튜브처럼 눌러서 원하는 곳으로 이동) ── */
+    if (ctx.videoCtl) {
+      const vc = ctx.videoCtl;
+      const sc = mk("div", "flex:none;padding:6px 10px 8px;border-bottom:1px solid rgba(255,255,255,.12);");
+      const lab = mk("div", "font:700 12px sans-serif;color:#dfe6ff;margin-bottom:2px;", "— / —");
+      const bar = mk("input", "width:100%;height:30px;accent-color:#ff3b3b;margin:0;"); bar.type = "range"; bar.min = 0; bar.max = 100; bar.step = 0.1; bar.value = 0;
+      let drag = false;
+      bar.addEventListener("input", () => { drag = true; const i = vc.info(); lab.textContent = fmtT(+bar.value) + " / " + fmtT(i ? i.d : 0); });
+      bar.addEventListener("change", () => { vc.seek(+bar.value); setTimeout(() => { drag = false; }, 400); });
+      const br = mk("div", "display:flex;gap:5px;align-items:center;margin-top:2px;flex-wrap:wrap;");
+      const sb = (t, f) => { const b = mk("button", "border:0;border-radius:10px;padding:6px 10px;background:#3b3355;color:#fff;font:700 12px sans-serif;", t); b.type = "button"; b.addEventListener("click", f); return b; };
+      const jump = (d) => { const i = vc.info(); if (i) vc.seek(Math.max(0, Math.min(i.d || 1e9, i.t + d))); };
+      const pp = sb("⏸", () => { const i = vc.info(); if (!i) return; if (i.st === 1) vc.pause(); else vc.play(); });
+      const back = sb("↩ 다 같이 보기로 복귀", () => vc.release()); back.style.display = "none"; back.style.background = "#c0392b"; back.style.flex = "1";
+      br.appendChild(sb("−10", () => jump(-10))); br.appendChild(sb("−1", () => jump(-1))); br.appendChild(pp); br.appendChild(sb("+1", () => jump(1))); br.appendChild(sb("+10", () => jump(10))); br.appendChild(back);
+      const note2 = mk("div", "font:600 11px sans-serif;color:#ffb3a8;margin-top:3px;display:none;", "🎬 편집 중 — 나만 이 위치에서 봐요 (다른 사람과 싱크가 끊겨요)");
+      sc.appendChild(lab); sc.appendChild(bar); sc.appendChild(br); sc.appendChild(note2); panel.appendChild(sc);
+      setInterval(() => {
+        if (panel.style.display === "none") return;
+        const i = vc.info(); if (!i) return;
+        if (!drag) { if (i.d && +bar.max !== Math.floor(i.d)) bar.max = Math.floor(i.d); bar.value = i.t; lab.textContent = fmtT(i.t) + " / " + fmtT(i.d || 0); }
+        pp.textContent = i.st === 1 ? "⏸" : "▶";
+        back.style.display = i.hold ? "block" : "none"; note2.style.display = i.hold ? "block" : "none";
+      }, 250);
+    }
+
     /* ── 탭 ── */
     const tabs = mk("div", "flex:none;display:flex;gap:4px;padding:6px 8px 0;");
     const body = mk("div", "flex:1;overflow-y:auto;-webkit-overflow-scrolling:touch;padding:6px 10px 10px;min-height:0;");
