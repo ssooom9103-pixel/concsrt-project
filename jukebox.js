@@ -26,7 +26,7 @@ export async function init(ctx) {
   const toSec = (v) => { if (v == null || v === "") return 0; if (typeof v === "number") return v; const p = String(v).trim().split(":").map(Number); return p.some((x) => !isFinite(x)) ? 0 : p.reduce((a, x) => a * 60 + x, 0); };
   SONGS.forEach((s) => { (s.tracks || []).forEach((t) => { t.id = s.id; t._a = toSec(t.start); t._b = toSec(t.end); }); s._a = 0; s._b = 0; });
   const openSet = new Set();
-  const sameSong = (it, s) => it.s === s.id && (it.a || 0) === s._a;
+  const sameSong = (it, s) => it.s === s.id && (it.a || 0) === s._a && (it.b || 0) === s._b;
   const me = () => ctx.getMyId();
   const pending = () => ctx.getPendingQueue();
   const mine = () => pending().filter((it) => it.u === me());
@@ -110,7 +110,7 @@ export async function init(ctx) {
       row.appendChild(mid); row.appendChild(el("div", "font:700 16px sans-serif;color:#889;", open ? "▲" : "▼"));
       row.addEventListener("click", () => { if (open) openSet.delete(si); else openSet.add(si); render(); });
       body.appendChild(row);
-      if (open) s.tracks.forEach((t) => songRow(t, t.title, "", true));
+      if (open) { songRow(s, "▶ 전체 (처음부터 끝까지)", s.title, true); s.tracks.forEach((t) => songRow(t, t.title, "", true)); }
     });
     body.appendChild(el("div", "font:11px sans-serif;color:#99a;text-align:center;line-height:1.5;margin:12px 0 4px;", "연속으로 두 번 예약은 안 돼요 (접속자가 적을 땐 가능)"));
   }
