@@ -192,8 +192,8 @@ async function run(ctx) {
   const CONF_DEFAULT = ["rect", "circle", "star"];
   const CONF_COLORS = [0xffb3c8, 0xfff0d2, 0xffd9a0, 0xffc2d6, 0xbfe8ff, 0xc9f2d0];
   const confSys = {};
-  for (const k of Object.keys(CONF_SHAPES)) confSys[k] = makeSys(CONF_SHAPES[k], 1500, CONF_COLORS,
-    { spin: 10, burstN: 300, up: [13, 8], life: 6, fall: 2.4, sway: 2, swayAmp: 1.2, rainRate: 14, flutter: false, cannon: true, drag: 1.1 });
+  for (const k of Object.keys(CONF_SHAPES)) confSys[k] = makeSys(CONF_SHAPES[k], 2600, CONF_COLORS,
+    { spin: 10, burstN: 480, up: [13, 8], life: 6, fall: 2.4, sway: 2, swayAmp: 1.2, rainRate: 14, flutter: false, cannon: true, drag: 1.1 });
   const confetti = {
     cmd: (v, one) => {
       if (v === "rain") { for (const k of CONF_DEFAULT) confSys[k].cmd("rain"); return; }
