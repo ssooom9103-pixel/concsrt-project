@@ -884,7 +884,7 @@ export function buildExterior(THREE, scene, P) {
 
   /* ---------- 지정석 (무대 맞은편, 울타리를 따라 둥글게 놓인 계단식 관람석) ---------- */
   /* 입구(바로 앞 길)는 비워 두고, 양쪽으로 둥글게 놓였어요. 앞에서 한 칸씩(0.4m) 걸어 올라갈 수 있어요. */
-  const SEAT = { r0: 33.6, depth: 1.8, n: 8, rise: 0.4, thA: 0.44, thB: 1.36 };       // thA~thB: 입구 정면에서 벌어진 각도(라디안), r0: 맨 앞줄 반지름
+  const SEAT = { r0: R_WALL - 1.8 - 8 * 1.8, depth: 1.8, n: 8, rise: 0.4, thA: 0.26, thB: 1.45 };       // thA~thB: 입구 정면에서 벌어진 각도(라디안), r0: 맨 앞줄 반지름
   SEAT.r1 = SEAT.r0 + SEAT.n * SEAT.depth;
   const seatH = (x, z) => {
     const r = Math.hypot(x, z);
