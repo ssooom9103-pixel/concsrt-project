@@ -48,7 +48,7 @@ export const CUES = {
     { at: "8:41.9", confetti: { zones: [1, 2] } },
     { at: "8:44", confetti: { zones: [3, 4] } },
     { at: "8:45.9", confetti: { zones: 1 } },
-    { at: "8:46", confetti: { zones: 2 } },
+    { at: "8:46.5", confetti: { zones: 2 } },
     { at: "8:47", confetti: { zones: 3 } },
     { at: "8:47.5", confetti: { zones: 4 } },
     { at: "9:20", ceil: "off", lamp: { color: null, bright: 1 }, floor: "off", bg: { dim: 0.78, bgColor: 0x292929, bgAmt: 0.89 } },
