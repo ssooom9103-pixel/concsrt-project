@@ -882,47 +882,57 @@ export function buildExterior(THREE, scene, P) {
     fl.frustumCulled = false; if (fl.instanceColor) fl.instanceColor.needsUpdate = true; scene.add(fl);
   });
 
-  /* ---------- 지정석 (무대 맞은편, 입구 쪽 계단식 관람석) ---------- */
-  /* 무대를 바라보는 계단식 좌석이에요. 걸어서 올라갈 수 있고(한 칸 0.45m), 가운데 뒤쪽에 오르내리는 계단이 있어요. */
-  const SEAT = { z0: 22, depth: 1.9, n: 8, rise: 0.45, hw: 26, stairHW: 2.5, stairD: 0.9 };
-  SEAT.z1 = SEAT.z0 + SEAT.n * SEAT.depth;
+  /* ---------- 지정석 (무대 맞은편, 울타리를 따라 둥글게 놓인 계단식 관람석) ---------- */
+  /* 입구(바로 앞 길)는 비워 두고, 양쪽으로 둥글게 놓였어요. 앞에서 한 칸씩(0.4m) 걸어 올라갈 수 있어요. */
+  const SEAT = { r0: 33.6, depth: 1.8, n: 8, rise: 0.4, thA: 0.44, thB: 1.36 };       // thA~thB: 입구 정면에서 벌어진 각도(라디안), r0: 맨 앞줄 반지름
+  SEAT.r1 = SEAT.r0 + SEAT.n * SEAT.depth;
   const seatH = (x, z) => {
-    if (z < SEAT.z0) return 0;
-    if (z < SEAT.z1) return Math.abs(x) <= SEAT.hw ? (Math.floor((z - SEAT.z0) / SEAT.depth) + 1) * SEAT.rise : 0;
-    const j = Math.floor((z - SEAT.z1) / SEAT.stairD);                      // 뒤쪽 가운데 계단 (위에서 아래로 한 칸씩 낮아져요)
-    if (Math.abs(x) <= SEAT.stairHW && j >= 0 && j < SEAT.n - 1) return (SEAT.n - 1 - j) * SEAT.rise;
-    return 0;
+    const r = Math.hypot(x, z);
+    if (r < SEAT.r0 || r >= SEAT.r1) return 0;
+    const th = Math.abs(Math.atan2(x, z));
+    if (th < SEAT.thA || th > SEAT.thB) return 0;
+    return (Math.floor((r - SEAT.r0) / SEAT.depth) + 1) * SEAT.rise;
   };
   if (STAGE) STAGE.seatH = seatH;
   step("지정석", () => {
-    const S = SEAT, CON = 0xd8d2c4, EDGE = 0xb5384a, CH = 0xb5384a, CH_D = 0x7d2433, METAL = 0x4a4650;
-    for (let i = 0; i < S.n; i++) {                                           // 계단식 단
-      const h = (i + 1) * S.rise, zc = S.z0 + (i + 0.5) * S.depth;
-      box(scene, 0, h / 2, zc, S.hw * 2, h, S.depth, CON);
-      box(scene, 0, h - 0.06, S.z0 + i * S.depth + 0.04, S.hw * 2, 0.12, 0.08, EDGE);   // 앞쪽 모서리의 붉은 띠
+    const S = SEAT, CON = 0xd8d2c4, EDGE = 0x2b5fb8, CH = 0x2f6fd6, METAL = 0x4a4650;
+    const sector = (ri, ro, ta, tb, h, color, y0) => {                          // 둥근 띠 모양 단 (위로 h 만큼 솟아요)
+      const sh = new THREE.Shape(), seg = Math.max(8, Math.round((tb - ta) * ro / 1.2));
+      for (let k = 0; k <= seg; k++) { const t = ta + (tb - ta) * k / seg; const px = ro * Math.sin(t), py = -ro * Math.cos(t); k ? sh.lineTo(px, py) : sh.moveTo(px, py); }
+      for (let k = seg; k >= 0; k--) { const t = ta + (tb - ta) * k / seg; sh.lineTo(ri * Math.sin(t), -ri * Math.cos(t)); }
+      const m = new THREE.Mesh(new THREE.ExtrudeGeometry(sh, { depth: h, bevelEnabled: false }), basic({ color }));
+      m.rotation.x = -Math.PI / 2; m.position.y = y0 || 0; scene.add(m); return m;
+    };
+    for (const sg of [-1, 1]) {
+      const ta = sg > 0 ? S.thA : -S.thB, tb = sg > 0 ? S.thB : -S.thA;
+      for (let i = 0; i < S.n; i++) {
+        const ri = S.r0 + i * S.depth, ro = ri + S.depth, h = (i + 1) * S.rise;
+        sector(ri, ro, ta, tb, h, CON);
+        sector(ri, ri + 0.1, ta, tb, 0.12, EDGE, h - 0.1);                      // 앞쪽 모서리의 파란 띠
+      }
     }
-    for (let j = 0; j < S.n - 1; j++) {                                        // 뒤쪽 가운데 계단
-      const h = (S.n - 1 - j) * S.rise;
-      box(scene, 0, h / 2, S.z1 + (j + 0.5) * S.stairD, S.stairHW * 2, h, S.stairD, 0xe0d9c8);
+    // 의자 (무대 쪽을 바라봐요)
+    const spots = [];
+    for (let i = 0; i < S.n; i++) {
+      const h = (i + 1) * S.rise, rc = S.r0 + i * S.depth + S.depth * 0.72, step_ = 0.95 / rc, mid = (S.thA + S.thB) / 2;
+      for (const sg of [-1, 1]) for (let t = S.thA + 0.7 / rc; t <= S.thB - 0.7 / rc + 1e-6; t += step_) {
+        if (Math.abs(t - mid) < 1.0 / rc) continue;                             // 가운데 통로
+        const x = sg * rc * Math.sin(t), z = rc * Math.cos(t), dx = 0 - x, dz = MAIN.cz - z;
+        spots.push({ x, z, h, yaw: Math.atan2(-dx, -dz) });
+      }
     }
-    for (const sx of [-1, 1]) box(scene, sx * (S.stairHW + (S.hw - S.stairHW) / 2), S.n * S.rise + 0.5, S.z1 + 0.12, S.hw - S.stairHW, 1.0, 0.18, 0xa89f8c);   // 맨 뒤 난간
-    // 의자
-    const xs = [];
-    for (let x = -S.hw + 1.1; x <= S.hw - 1.1 + 1e-6; x += 0.95) { if (Math.abs(x) < 1.3) continue; if (Math.abs(Math.abs(x) - 9.5) < 1.0) continue; xs.push(x); }   // 가운데·양옆 통로는 비워요
-    const total = xs.length * S.n;
+    const total = spots.length;
     const seatM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.66, 0.12, 0.52), basic({ color: CH }), total);
     const backM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.66, 0.56, 0.1), basic({ color: CH }), total);
     const stemM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.36, 0.1), basic({ color: METAL }), total);
-    const m4 = new THREE.Matrix4(); let k = 0;
-    for (let i = 0; i < S.n; i++) {
-      const h = (i + 1) * S.rise, zc = S.z0 + i * S.depth + S.depth * 0.7;     // 앞쪽 0.9m 는 다리 공간
-      for (const x of xs) {
-        seatM.setMatrixAt(k, m4.makeTranslation(x, h + 0.42, zc));
-        backM.setMatrixAt(k, m4.makeTranslation(x, h + 0.78, zc + 0.24));
-        stemM.setMatrixAt(k, m4.makeTranslation(x, h + 0.18, zc));
-        k++;
-      }
-    }
+    const m4 = new THREE.Matrix4(), q = new THREE.Quaternion(), up = new THREE.Vector3(0, 1, 0), sc = new THREE.Vector3(1, 1, 1), ps = new THREE.Vector3();
+    spots.forEach((s, k) => {
+      q.setFromAxisAngle(up, s.yaw);
+      const bx = Math.sin(s.yaw) * 0.24, bz = Math.cos(s.yaw) * 0.24;           // 등받이는 의자 뒤쪽
+      seatM.setMatrixAt(k, m4.compose(ps.set(s.x, s.h + 0.42, s.z), q, sc));
+      backM.setMatrixAt(k, m4.compose(ps.set(s.x + bx, s.h + 0.78, s.z + bz), q, sc));
+      stemM.setMatrixAt(k, m4.compose(ps.set(s.x, s.h + 0.18, s.z), q, sc));
+    });
     for (const mm of [seatM, backM, stemM]) { mm.instanceMatrix.needsUpdate = true; mm.frustumCulled = false; scene.add(mm); }
   });
 
