@@ -337,6 +337,7 @@ import("./songs.js?t=" + Date.now()).then((m) => { for (const s of (m.SONGS || [
 const getDur = () => durCfg[curVideoId] || knownDur() || 0;
 /* 영상 싱크는 videosync.js 가 맡아요: 기준은 서버 시계 하나뿐이고, 모두가 같은 계산으로 "지금 나와야 할 위치"를 따라가요 */
 import { createSync } from "./videosync.js";
+let syncHold = false;                                            /* 운영자가 연출 만들 때 영상을 직접 움직이는 동안은 싱크를 멈춰요 */
 const vsync = createSync({
   getPlayer: () => (ytReady ? yt : null),
   now: () => serverNow(),
@@ -346,7 +347,7 @@ const vsync = createSync({
     return { key: nowKey(), id: curVideoId, startAt: videoStart, a: segA(), loop: !isQ, dur, top: isQ ? (b > 0 ? (dur ? Math.min(b, dur) : b) : (dur || 0)) : 0 };
   },
   isAd: () => adNow(),
-  isPaused: () => videoOff || !inGame || ctl || videoStart == null,
+  isPaused: () => videoOff || !inGame || ctl || syncHold || videoStart == null,
 });
 const syncVideo = (force) => { if (force) vsync.force(); else vsync.tick(); };
 const expectedPos = () => vsync.pos();
@@ -1822,7 +1823,7 @@ $("exitBtn").addEventListener("click", () => {
   /* 내가 마지막 한 명이면 곡을 멈춰 둬요 (다시 들어오면 나가기 전 위치에서 이어져요) */
   try { if (inGame && Object.keys(lastPlayers || {}).filter((k) => k !== myId).length === 0 && curNow && !videoOff) set(ref(db, `rooms/${ROOM}/video/pa`), serverNow()).catch(() => {}); } catch (e) {}
   try { for (const it of pendingQueue()) if (it.u === myId) remove(ref(db, `rooms/${ROOM}/queue/${it.key}`)).catch(() => {}); } catch (e) {}   /* 나가면 내가 예약해 둔 대기 곡은 지워요 */
-  vsync.reset();                                                   /* 다시 들어오면 영상을 새로 불러와요 */
+  vsync.reset(); syncHold = false;                                 /* 다시 들어오면 영상을 새로 불러와요 */
   inGame = false;
   setCtl(false);
   try { yt && yt.pauseVideo(); } catch (e) {}
@@ -1969,8 +1970,15 @@ const EXT_CTX = {
   queueItemRef: (k) => ref(db, `rooms/${ROOM}/queue/${k}`),
   getSegment: () => [segA(), segB()],
   skipSong: () => advanceSong((curNow && curNow.qk) || ""),
-  getVideoTime: () => { try { return ytReady && yt.getPlayerState() === 1 && !adNow() ? yt.getCurrentTime() : null; } catch (e) { return null; } },   /* 광고 중에는 영상 시간이 아니에요 */
+  getVideoTime: () => { try { return ytReady && (yt.getPlayerState() === 1 || (syncHold && yt.getPlayerState() === 2)) && !adNow() ? yt.getCurrentTime() : null; } catch (e) { return null; } },   /* 광고 중에는 영상 시간이 아니에요 */
   isAd: () => adNow(),
+  videoCtl: {                                                    /* 운영자 연출용: 영상 진행바 (움직이면 나만 따로 보고, 복귀하면 다시 다 같이) */
+    info: () => { try { return ytReady ? { t: yt.getCurrentTime(), d: yt.getDuration(), st: yt.getPlayerState(), hold: syncHold } : null; } catch (e) { return null; } },
+    seek: (x) => { syncHold = true; try { yt.seekTo(x, true); } catch (e) {} },
+    play: () => { syncHold = true; try { yt.playVideo(); } catch (e) {} },
+    pause: () => { syncHold = true; try { yt.pauseVideo(); } catch (e) {} },
+    release: () => { syncHold = false; try { vsync.force(); } catch (e) {} },
+  },
   serverNow, hasBad, LINK_RE, cleanName, cleanMsg, bindWarn,
   openColorPicker, getMyId: () => myId, getMyName: () => myName, getInGame: () => inGame, getIsAdmin: () => isAdmin, isAdminUid: (u) => ADMINS.has(u),
   getPhoneView: () => phoneView, showView, openPhone, closePhone,
