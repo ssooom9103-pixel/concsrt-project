@@ -719,8 +719,8 @@ export function buildExterior(THREE, scene, P) {
       map: canvasTex(1024, 100, (g, w, h) => {
         g.fillStyle = "#4a3224"; g.fillRect(0, 0, w, h);
         g.strokeStyle = "#f7d98f"; g.lineWidth = 5; g.strokeRect(6, 6, w - 12, h - 12);
-        g.fillStyle = "#fff3d6"; g.font = "bold 58px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
-        g.fillText("ENTRANCE  ·  입장", w / 2, h / 2 + 3);
+        g.fillStyle = "#fff3d6"; g.font = "bold 62px sans-serif"; g.textAlign = "center"; g.textBaseline = "middle";
+        g.fillText("LUCY ISLAND", w / 2, h / 2 + 3);
       })
     }));
     sign.position.set(0, 8.4, zc + 0.1); scene.add(sign);
