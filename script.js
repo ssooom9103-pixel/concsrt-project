@@ -30,7 +30,7 @@ const WALK_SPEED = 0.10, RUN_SPEED = 0.20;   /* 1프레임(60fps)당 m */
 /* ============ 2. 공연장 치수 (1칸 = 1m) ============ */
 /* 루시 아일랜드: 잔디 섬 위의 야외 무대. 무대/화면 크기는 예전 그대로예요. 땅 높이는 0m */
 const FLOOR_Y = 0;
-const R_WALL = 50, WALL_H = 3;                                   /* R_WALL = 공연장 울타리 반지름, WALL_H = 울타리 높이 */
+const R_WALL = 44, WALL_H = 3;                                   /* R_WALL = 공연장 울타리 반지름, WALL_H = 울타리 높이 */
 const GATE = 0.13, STEP_UP = 0.6, R_MAX = 120;
 const MAIN = { cx: 0, cz: -19, hw: 21, hd: 7, top: FLOOR_Y + 1.6 };      /* 메인 무대 42m x 12m, 높이 1.6m */
 const RUNWAY = { cx: 0, cz: -8, hw: 3.5, hd: 16, top: FLOOR_Y + 1.5 };   /* 돌출무대(런웨이) 7m x 32m */
