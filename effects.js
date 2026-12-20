@@ -120,21 +120,22 @@ async function run(ctx) {
     const A = (n) => new Float32Array(n);
     const P = { x: A(MAX), y: A(MAX), z: A(MAX), vx: A(MAX), vy: A(MAX), vz: A(MAX), r: A(MAX), vr: A(MAX), life: A(MAX), ph: A(MAX), rain: new Uint8Array(MAX) };
     for (let i = 0; i < MAX; i++) { mesh.setMatrixAt(i, hide); mesh.setColorAt(i, _c.setHex(0xffffff)); }
-    let cursor = 0, rainOn = false;
-    const spawn = (x, y, z, vx, vy, vz, life, rain) => {
+    let cursor = 0, rainOn = false, active = false;
+    const spawn = (x, y, z, vx, vy, vz, life, rain, cols) => {
       const i = cursor; cursor = (cursor + 1) % MAX;
       P.x[i] = x; P.y[i] = y; P.z[i] = z; P.vx[i] = vx; P.vy[i] = vy; P.vz[i] = vz;
       P.r[i] = Math.random() * 6.28; P.vr[i] = (Math.random() - 0.5) * o.spin; P.life[i] = life; P.ph[i] = Math.random() * 6.28; P.rain[i] = rain ? 1 : 0;
-      mesh.setColorAt(i, _c.setHex(colors[(Math.random() * colors.length) | 0]));
+      { const pal = cols && cols.length ? cols : colors; mesh.setColorAt(i, _c.setHex(pal[(Math.random() * pal.length) | 0])); }
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     };
-    const burst = (scale, zones) => {
+    const burst = (scale, zones, cols) => {
       const q = qual(); if (!q) return;
-      if (o.cannon) {                                                      // 콘페티: 정한 구역에서 객석쪽으로 쏴요
-        const zs = zoneList(zones), per = Math.round(o.burstN * 0.45 * (scale || 1) * q);
+      if (o.cannon) {                                                      // 콘페티: 정한 구역에서 객석쪽으로 '팍!' 빠르게 쏴요
+        const zs = zoneList(zones), per = Math.round(o.burstN * (scale || 1) * q);
         for (const z of zs) for (let k = 0; k < per; k++)
-          spawn(zoneCx(z) + (Math.random() - 0.5) * ZW * 0.7, TOP + 0.6, Z_FRONT - 2.5 + Math.random() * 1.2,
-            (Math.random() - 0.5) * 5, 8 + Math.random() * 9, 7 + Math.random() * 11, o.life + Math.random() * 3, false);
+          spawn(zoneCx(z) + (Math.random() - 0.5) * ZW * 0.5, TOP + 0.6, Z_FRONT - 2.5 + Math.random() * 0.8,
+            (Math.random() - 0.5) * 9, 13 + Math.random() * 15, 12 + Math.random() * 22, o.life + Math.random() * 3, false, cols);
+        active = true;
         return;
       }
       const n = Math.round(o.burstN * (scale || 1) * q);
@@ -145,15 +146,18 @@ async function run(ctx) {
       }
     };
     const update = (t, dt) => {
+      if (!rainOn && !active) return;
       if (rainOn && qual()) {
         let n = o.rainRate * qual() * dt;
         for (; n > 0; n -= 1) if (Math.random() < n) spawn((Math.random() - 0.5) * 70, 18 + Math.random() * 6, Z_FRONT - 4 + Math.random() * 44, 0, -o.fall * 0.8 - Math.random() * 0.5, 0, 14, true);
       }
+      let alive = 0;
       for (let i = 0; i < MAX; i++) {
         if (P.life[i] <= 0) continue;
+        alive++;
         P.life[i] -= dt;
         if (P.rain[i]) { P.vx[i] = Math.sin(t * o.sway + P.ph[i]) * o.swayAmp; P.vz[i] = Math.cos(t * o.sway * 0.9 + P.ph[i]) * o.swayAmp * 0.7; }
-        else { P.vy[i] -= 9 * dt; P.vx[i] *= 1 - dt * 0.6; P.vz[i] *= 1 - dt * 0.6; if (P.vy[i] < -o.fall) P.vy[i] = -o.fall; P.vx[i] += Math.sin(t * o.sway + P.ph[i]) * dt * o.swayAmp * 1.6; }
+        else { P.vy[i] -= 9 * dt; P.vx[i] *= 1 - dt * (o.drag || 0.6); P.vz[i] *= 1 - dt * (o.drag || 0.6); if (P.vy[i] < -o.fall) P.vy[i] = -o.fall; P.vx[i] += Math.sin(t * o.sway + P.ph[i]) * dt * o.swayAmp * 1.6; }
         P.x[i] += P.vx[i] * dt; P.y[i] += P.vy[i] * dt; P.z[i] += P.vz[i] * dt; P.r[i] += P.vr[i] * dt;
         if (P.y[i] <= 0.1) { P.y[i] = 0.1; P.vy[i] = 0; P.vx[i] = P.vz[i] = 0; P.vr[i] = 0; P.rain[i] = 0; if (P.life[i] > 1.5) P.life[i] = 1.5; }
         if (P.life[i] <= 0) { mesh.setMatrixAt(i, hide); continue; }
@@ -166,18 +170,44 @@ async function run(ctx) {
         mesh.setMatrixAt(i, _m.compose(_p, _q, _s));
       }
       mesh.instanceMatrix.needsUpdate = true;
+      if (!alive) active = false;
     };
     const cmd = (v, one) => {
-      if (v && typeof v === "object" && !Array.isArray(v)) { if (one) burst(Number(v.size) || 1, v.zones); return; }
-      if (v === "rain") rainOn = true;
+      if (v && typeof v === "object" && !Array.isArray(v)) { if (one) { burst(Number(v.size) || 1, v.zones); active = true; } return; }
+      if (v === "rain") { rainOn = true; active = true; }
       else if (v === "stop" || v === false) rainOn = false;
-      else if (one) burst(v === "burst" || v === true ? 1 : Number(v) || 1);
+      else if (one) { burst(v === "burst" || v === true ? 1 : Number(v) || 1); active = true; }
     };
-    return { cmd, update, stopRain: () => { rainOn = false; } };
+    return { cmd, update, burst, stopRain: () => { rainOn = false; }, setRain: () => { rainOn = true; active = true; } };
   };
   /* 콘페티: 알록달록 직사각형 / 벚꽃잎: 분홍색 꽃잎 모양 (끝이 살짝 갈라진 모양, 팔랑팔랑 천천히 떨어져요) */
-  const confetti = makeSys(new THREE.PlaneGeometry(0.34, 0.2), 700, [0xffb3c8, 0xfff0d2, 0xffd9a0, 0xffc2d6, 0xbfe8ff, 0xc9f2d0],
-    { spin: 8, burstN: 150, up: [13, 8], life: 6, fall: 2.4, sway: 2, swayAmp: 1.2, rainRate: 40, flutter: false, cannon: true });
+  /* 콘페티 모양: 네모 / 직사각 / 동그라미 / 별 / 하트 / 삼각형 / 리본  (작고 많게) */
+  const mkShape = (pts) => { const s = new THREE.Shape(); pts.forEach(([x, y], i) => (i ? s.lineTo(x, y) : s.moveTo(x, y))); return new THREE.ShapeGeometry(s); };
+  const starPts = (R, r2) => Array.from({ length: 10 }, (_, i) => { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r2 : R; return [Math.cos(a) * rr, Math.sin(a) * rr]; });
+  const heartGeo = (() => { const h = new THREE.Shape(); h.moveTo(0, -0.9); h.bezierCurveTo(-1.2, -0.1, -0.9, 0.8, 0, 0.45); h.bezierCurveTo(0.9, 0.8, 1.2, -0.1, 0, -0.9); const g = new THREE.ShapeGeometry(h); g.scale(0.1, 0.1, 1); return g; })();
+  const CONF_SHAPES = {
+    rect: new THREE.PlaneGeometry(0.17, 0.1), square: new THREE.PlaneGeometry(0.12, 0.12), circle: new THREE.CircleGeometry(0.07, 14),
+    star: mkShape(starPts(0.13, 0.055)), heart: heartGeo, triangle: mkShape([[0, 0.11], [-0.1, -0.07], [0.1, -0.07]]), ribbon: new THREE.PlaneGeometry(0.34, 0.05),
+  };
+  const CONF_DEFAULT = ["rect", "circle", "star"];
+  const CONF_COLORS = [0xffb3c8, 0xfff0d2, 0xffd9a0, 0xffc2d6, 0xbfe8ff, 0xc9f2d0];
+  const confSys = {};
+  for (const k of Object.keys(CONF_SHAPES)) confSys[k] = makeSys(CONF_SHAPES[k], 1500, CONF_COLORS,
+    { spin: 10, burstN: 300, up: [13, 8], life: 6, fall: 2.4, sway: 2, swayAmp: 1.2, rainRate: 14, flutter: false, cannon: true, drag: 1.1 });
+  const confetti = {
+    cmd: (v, one) => {
+      if (v === "rain") { for (const k of CONF_DEFAULT) confSys[k].cmd("rain"); return; }
+      if (v === "stop" || v === false) { for (const k in confSys) confSys[k].cmd("stop"); return; }
+      if (!one) return;
+      const o = v && typeof v === "object" && !Array.isArray(v) ? v : typeof v === "number" ? { size: v } : {};
+      let shapes = [].concat(o.shapes != null ? o.shapes : o.shape != null ? o.shape : CONF_DEFAULT).filter((k) => confSys[k]);
+      if (!shapes.length) shapes = CONF_DEFAULT;
+      const cl = o.colors != null ? o.colors : o.color, cols = cl == null ? null : [].concat(cl).map(Number).filter((n) => isFinite(n));
+      const size = Number(o.size) || 1;
+      for (const k of shapes) confSys[k].burst(size / shapes.length, o.zones, cols && cols.length ? cols : null);
+    },
+    update: (t, dt) => { for (const k in confSys) confSys[k].update(t, dt); },
+  };
   const petalShape = new THREE.Shape();
   petalShape.moveTo(0, -0.2); petalShape.bezierCurveTo(0.22, -0.12, 0.26, 0.16, 0.07, 0.22);
   petalShape.lineTo(0, 0.15); petalShape.lineTo(-0.07, 0.22); petalShape.bezierCurveTo(-0.26, 0.16, -0.22, -0.12, 0, -0.2);
@@ -233,7 +263,7 @@ async function run(ctx) {
 
   /* ---------- 무대 바닥 불꽃 (콜드 스파크 분수: 바닥에서 가늘게 솟아 부채꼴로 퍼지고, 아래에 하얀 연기가 깔려요) ---------- */
   const fire = (() => {
-    const MAXP = 2400, pos = new Float32Array(MAXP * 3), col = new Float32Array(MAXP * 3), al = new Float32Array(MAXP), sz = new Float32Array(MAXP);
+    const MAXP = 4400, pos = new Float32Array(MAXP * 3), col = new Float32Array(MAXP * 3), al = new Float32Array(MAXP), sz = new Float32Array(MAXP);
     const vel = new Float32Array(MAXP * 3), life = new Float32Array(MAXP), age = new Float32Array(MAXP), s0 = new Float32Array(MAXP), kind = new Uint8Array(MAXP);
     const lpos = new Float32Array(MAXP * 6), lcol = new Float32Array(MAXP * 6), lal = new Float32Array(MAXP * 2);
     const geo = new THREE.BufferGeometry();
@@ -254,21 +284,21 @@ async function run(ctx) {
     for (let i = 0; i < MAXP; i++) { pos[i * 3 + 1] = -999; lpos[i * 6 + 1] = lpos[i * 6 + 4] = -999; }
     const spawn = (x, size, smoke) => {
       const i = cursor; cursor = (cursor + 1) % MAXP;
-      pos[i * 3] = x + (Math.random() - 0.5) * (smoke ? 1.4 : 0.35); pos[i * 3 + 1] = TOP + 0.2; pos[i * 3 + 2] = Z_FRONT - 2.2 + (Math.random() - 0.5) * (smoke ? 1.0 : 0.3);
+      pos[i * 3] = x + (Math.random() - 0.5) * (smoke ? 1.4 : 0.18); pos[i * 3 + 1] = TOP + 0.2; pos[i * 3 + 2] = Z_FRONT - 2.2 + (Math.random() - 0.5) * (smoke ? 1.0 : 0.2);
       age[i] = 0; kind[i] = smoke ? 1 : 0;
       if (smoke) {
         vel[i * 3] = (Math.random() - 0.5) * 1.6; vel[i * 3 + 1] = 0.8 + Math.random() * 1.6; vel[i * 3 + 2] = (Math.random() - 0.3) * 1.2;
         life[i] = 1.4 + Math.random() * 1.2; s0[i] = 1.6 + Math.random() * 1.2;
       } else {
-        const ang = (Math.random() - 0.5) * 0.7, sp = (9 + Math.random() * 9) * size;           // 부채꼴로 퍼져요
-        vel[i * 3] = Math.sin(ang) * sp; vel[i * 3 + 1] = Math.cos(ang) * sp; vel[i * 3 + 2] = (Math.random() - 0.35) * 2.2;
-        life[i] = 0.9 + Math.random() * 0.8; s0[i] = 0.34 + Math.random() * 0.3;
+        const ang = (Math.random() - 0.5) * 0.55, sp = (13 + Math.random() * 15) * size;          // 좁게 모여서 빠르게 터져 나가요
+        vel[i * 3] = Math.sin(ang) * sp; vel[i * 3 + 1] = Math.cos(ang) * sp; vel[i * 3 + 2] = (Math.random() - 0.35) * 1.6;
+        life[i] = 0.7 + Math.random() * 0.8; s0[i] = 0.2 + Math.random() * 0.2;
       }
     };
     const cmd = (v) => {
       const o = v && typeof v === "object" && !Array.isArray(v) ? v : { zones: v };
       const dur = Number(o.dur) > 0 ? Number(o.dur) : 2.5, size = Number(o.size) > 0 ? Number(o.size) : 1, now = performance.now() / 1000;
-      for (const z of zoneList(o.zones)) for (const dx of [-0.22, 0.22]) jets.push({ x: zoneCx(z) + dx * ZW, until: now + dur, size, acc: 0, sm: 0 });   // 구역마다 분수 2개
+      for (const z of zoneList(o.zones)) for (const dx of [-0.22, 0.22]) jets.push({ x: zoneCx(z) + dx * ZW, until: now + dur, born: now, size, acc: 0, sm: 0 });   // 구역마다 분수 2개
     };
     const tint = new THREE.Color(), WH = new THREE.Color(1, 1, 1);
     const update = (t, dt) => {
@@ -276,7 +306,8 @@ async function run(ctx) {
       uni.uScale.value = ((renderer && renderer.domElement && renderer.domElement.height) || 800) / 2;
       for (let k = jets.length - 1; k >= 0; k--) {
         const J = jets[k]; if (J.until <= now || !q) { jets.splice(k, 1); continue; }
-        J.acc += 150 * q * J.size * dt; J.sm += 9 * q * dt;
+        const ja = now - J.born;                                               // 처음 0.3초에 '팍!' 하고 몰려 터지고, 그 뒤는 가늘게 이어져요
+        J.acc += q * J.size * dt * (55 + 900 * Math.exp(-ja * 6)); J.sm += q * dt * (6 + 70 * Math.exp(-ja * 5));
         while (J.acc >= 1) { J.acc -= 1; spawn(J.x, J.size, false); }
         while (J.sm >= 1) { J.sm -= 1; spawn(J.x, J.size, true); }
       }
@@ -295,13 +326,13 @@ async function run(ctx) {
           vel[i * 3 + 1] *= 1 - dt * 0.4;
           r = 0.92; g = 0.92; b = 0.95; al[i] = Math.min(1, u * 6) * (1 - u) * 0.3; sz[i] = s0[i] * (1 + u * 1.8);
         } else {
-          vel[i * 3 + 1] -= 6 * dt; vel[i * 3] *= 1 - dt * 0.25; vel[i * 3 + 2] *= 1 - dt * 0.25;           // 곧게 솟았다가 살짝 휘어요
+          vel[i * 3 + 1] -= 9 * dt; vel[i * 3] *= 1 - dt * 0.3; vel[i * 3 + 2] *= 1 - dt * 0.3;           // 곧게 솟았다가 살짝 휘어요
           if (u < 0.35) { const w = u / 0.35; r = 1; g = 0.97 - 0.12 * w; b = 0.82 - 0.37 * w; } else { const w = (u - 0.35) / 0.65; r = 1; g = 0.85 - 0.3 * w; b = 0.45 - 0.3 * w; }
           al[i] = (u < 0.04 ? u / 0.04 : Math.pow(1 - u, 0.5)); sz[i] = s0[i] * (1 - 0.4 * u);
         }
         r *= tr; g *= tg; b *= tb;
         col[i * 3] = r; col[i * 3 + 1] = g; col[i * 3 + 2] = b;
-        const j6 = i * 6, tl = smoke ? 0 : 0.075;                                                             // 불티 꼬리: 지나온 방향으로 짧은 선
+        const j6 = i * 6, tl = smoke ? 0 : 0.06;                                                             // 불티 꼬리: 지나온 방향으로 짧은 선
         lpos[j6] = pos[i * 3]; lpos[j6 + 1] = pos[i * 3 + 1]; lpos[j6 + 2] = pos[i * 3 + 2];
         lpos[j6 + 3] = pos[i * 3] - vel[i * 3] * tl; lpos[j6 + 4] = pos[i * 3 + 1] - vel[i * 3 + 1] * tl; lpos[j6 + 5] = pos[i * 3 + 2] - vel[i * 3 + 2] * tl;
         lcol[j6] = lcol[j6 + 3] = r; lcol[j6 + 1] = lcol[j6 + 4] = g; lcol[j6 + 2] = lcol[j6 + 5] = b;
@@ -652,8 +683,30 @@ async function run(ctx) {
     hint(pConf, "구역을 고르면 그곳에서만 나와요. 안 고르면 전체예요");
     const selZc = new Set(); chips(pConf, ZONES, selZc);
     const zvc = () => selZc.size === 1 ? [...selZc][0] : selZc.size ? [...selZc].sort() : null;
-    const confCue = (size) => () => { const z = zvc(); return z === null ? { confetti: size === 1 ? "burst" : size } : { confetti: size === 1 ? { zones: z } : { zones: z, size } }; };
     sec(pConf, "🎊 콘페티 (객석쪽으로 발사)");
+    hint(pConf, "모양과 색을 안 고르면 기본(직사각·동그라미·별, 파스텔)이에요. 모양은 여러 개 골라도 돼요");
+    const selSh = new Set();
+    chips(pConf, [["■ 네모", "square"], ["▬ 직사각", "rect"], ["● 동그라미", "circle"], ["★ 별", "star"], ["♥ 하트", "heart"], ["▲ 삼각형", "triangle"], ["〰 리본", "ribbon"]], selSh);
+    const confCols = [];
+    const colWrap = mk("div", "display:flex;flex-wrap:wrap;gap:6px;align-items:center;margin:4px 0 6px;");
+    const paintCols = () => {
+      colWrap.textContent = "";
+      colWrap.appendChild(mk("div", "font:700 11.5px sans-serif;color:#dcd6ee;", confCols.length ? "색 (누르면 빼요):" : "색: 기본 파스텔"));
+      confCols.forEach((c, i) => { const b = mk("button", "width:28px;height:28px;border-radius:50%;border:3px solid #fff;padding:0;background:" + hexOf(c) + ";"); b.type = "button"; b.addEventListener("click", () => { confCols.splice(i, 1); paintCols(); }); colWrap.appendChild(b); });
+      colWrap.appendChild(small("＋ 색 추가", () => ctx.openColorPicker("콘페티 색 추가", "#ff66aa", (hex, done) => { if (done) { confCols.push(parseInt(hex.slice(1), 16)); paintCols(); } })));
+    };
+    paintCols(); pConf.appendChild(colWrap);
+    const pal = mk("div", "display:flex;flex-wrap:wrap;gap:5px;margin-bottom:6px;");
+    for (const [lab, cs] of [["기본", []], ["비비드", [0xff3b5c, 0xffc233, 0x2fd6a0, 0x3fa8ff, 0xb06bff]], ["금·은", [0xffd75e, 0xffe9a3, 0xe8e8f0, 0xc9ccd6]], ["핑크", [0xff8fb3, 0xffb3c8, 0xffd1de, 0xff5f8f]], ["파랑", [0x59aafb, 0x83c0fc, 0xadd5fd, 0x2f94fa]], ["무지개", [0xff5f5f, 0xffa94d, 0xffe14d, 0x5fd68a, 0x4da3ff, 0xa66bff]]]) {
+      pal.appendChild(small(lab, () => { confCols.length = 0; confCols.push(...cs); paintCols(); }));
+    }
+    pConf.appendChild(pal);
+    const confCue = (size) => () => {
+      const z = zvc(), o = {};
+      if (z !== null) o.zones = z; if (size && size !== 1) o.size = size;
+      if (selSh.size) o.shapes = [...selSh]; if (confCols.length) o.colors = [...confCols];
+      return { confetti: Object.keys(o).length ? o : "burst" };
+    };
     row(pConf, [["터뜨리기", confCue(1)], ["크게", confCue(2)], ["비 시작", { confetti: "rain" }], ["비 멈춤", { confetti: "stop" }]]);
     sec(pConf, "🌸 벚꽃잎");
     row(pConf, [["터뜨리기", { petals: "burst" }], ["크게", { petals: 2 }], ["비 시작", { petals: "rain" }], ["비 멈춤", { petals: "stop" }]]);
