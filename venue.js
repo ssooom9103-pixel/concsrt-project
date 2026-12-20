@@ -882,6 +882,50 @@ export function buildExterior(THREE, scene, P) {
     fl.frustumCulled = false; if (fl.instanceColor) fl.instanceColor.needsUpdate = true; scene.add(fl);
   });
 
+  /* ---------- 지정석 (무대 맞은편, 입구 쪽 계단식 관람석) ---------- */
+  /* 무대를 바라보는 계단식 좌석이에요. 걸어서 올라갈 수 있고(한 칸 0.45m), 가운데 뒤쪽에 오르내리는 계단이 있어요. */
+  const SEAT = { z0: 22, depth: 1.9, n: 8, rise: 0.45, hw: 26, stairHW: 2.5, stairD: 0.9 };
+  SEAT.z1 = SEAT.z0 + SEAT.n * SEAT.depth;
+  const seatH = (x, z) => {
+    if (z < SEAT.z0) return 0;
+    if (z < SEAT.z1) return Math.abs(x) <= SEAT.hw ? (Math.floor((z - SEAT.z0) / SEAT.depth) + 1) * SEAT.rise : 0;
+    const j = Math.floor((z - SEAT.z1) / SEAT.stairD);                      // 뒤쪽 가운데 계단 (위에서 아래로 한 칸씩 낮아져요)
+    if (Math.abs(x) <= SEAT.stairHW && j >= 0 && j < SEAT.n - 1) return (SEAT.n - 1 - j) * SEAT.rise;
+    return 0;
+  };
+  if (STAGE) STAGE.seatH = seatH;
+  step("지정석", () => {
+    const S = SEAT, CON = 0xd8d2c4, EDGE = 0xb5384a, CH = 0xb5384a, CH_D = 0x7d2433, METAL = 0x4a4650;
+    for (let i = 0; i < S.n; i++) {                                           // 계단식 단
+      const h = (i + 1) * S.rise, zc = S.z0 + (i + 0.5) * S.depth;
+      box(scene, 0, h / 2, zc, S.hw * 2, h, S.depth, CON);
+      box(scene, 0, h - 0.06, S.z0 + i * S.depth + 0.04, S.hw * 2, 0.12, 0.08, EDGE);   // 앞쪽 모서리의 붉은 띠
+    }
+    for (let j = 0; j < S.n - 1; j++) {                                        // 뒤쪽 가운데 계단
+      const h = (S.n - 1 - j) * S.rise;
+      box(scene, 0, h / 2, S.z1 + (j + 0.5) * S.stairD, S.stairHW * 2, h, S.stairD, 0xe0d9c8);
+    }
+    for (const sx of [-1, 1]) box(scene, sx * (S.stairHW + (S.hw - S.stairHW) / 2), S.n * S.rise + 0.5, S.z1 + 0.12, S.hw - S.stairHW, 1.0, 0.18, 0xa89f8c);   // 맨 뒤 난간
+    // 의자
+    const xs = [];
+    for (let x = -S.hw + 1.1; x <= S.hw - 1.1 + 1e-6; x += 0.95) { if (Math.abs(x) < 1.3) continue; if (Math.abs(Math.abs(x) - 9.5) < 1.0) continue; xs.push(x); }   // 가운데·양옆 통로는 비워요
+    const total = xs.length * S.n;
+    const seatM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.66, 0.12, 0.52), basic({ color: CH }), total);
+    const backM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.66, 0.56, 0.1), basic({ color: CH }), total);
+    const stemM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.36, 0.1), basic({ color: METAL }), total);
+    const m4 = new THREE.Matrix4(); let k = 0;
+    for (let i = 0; i < S.n; i++) {
+      const h = (i + 1) * S.rise, zc = S.z0 + i * S.depth + S.depth * 0.7;     // 앞쪽 0.9m 는 다리 공간
+      for (const x of xs) {
+        seatM.setMatrixAt(k, m4.makeTranslation(x, h + 0.42, zc));
+        backM.setMatrixAt(k, m4.makeTranslation(x, h + 0.78, zc + 0.24));
+        stemM.setMatrixAt(k, m4.makeTranslation(x, h + 0.18, zc));
+        k++;
+      }
+    }
+    for (const mm of [seatM, backM, stemM]) { mm.instanceMatrix.needsUpdate = true; mm.frustumCulled = false; scene.add(mm); }
+  });
+
   step("하늘 색 맞추기", () => skyUpdate(true));
   if (STAGE) STAGE.info = { Z_BACK, Z_FRONT, TOP, MAIN, roofY, R_WALL, R_MAX };
 
