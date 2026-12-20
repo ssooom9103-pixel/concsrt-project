@@ -603,7 +603,7 @@ function blocked(x, z) {
   return false;
 }
 function heightAt(x, z) {
-  return 0;                                                          /* 잔디 섬은 평평해요 (무대는 위로 못 올라가요) */
+  return STAGE.seatH ? STAGE.seatH(x, z) : 0;                        /* 잔디 섬은 평평하고, 지정석 계단만 걸어서 올라갈 수 있어요 (무대는 위로 못 올라가요) */
 }
 
 /* ============ 10.4 색상 선택기 (격자 / 색상환 / HEX / 최근) ============ */
