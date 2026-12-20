@@ -16,6 +16,7 @@
      bg       : 🌈 배경조명(무대 전체의 밝기·색감) → "normal" "dim"(조금 어둡게) "dark"(많이 어둡게) "blackout"(깜깜) "pink" "red" "gold" "green" "blue" "purple"
                 (세부 조절: { dim: 0.4, bgColor: 0xff9cc0, bgAmt: 0.6 }  dim 0=밝음 ~ 1=깜깜, bgAmt 0=색 없음 ~ 1=진하게)
      confetti : 알록달록 콘페티 — 무대 바닥 구역에서 객석쪽으로 쏴요. "burst"(전체 구역) / 2(크게) / "rain"(비 시작) / "stop"(비 멈춤)
+                (세부: { zones: [1, 4], size: 2, shapes: ["star", "heart"], colors: [0xff5f8f, 0xffd75e] } — 모양: "square"(네모) "rect"(직사각) "circle"(동그라미) "star"(별) "heart"(하트) "triangle"(삼각형) "ribbon"(리본), 안 적으면 직사각·동그라미·별 / colors 를 안 적으면 파스텔)
                 구역을 정하려면 { zones: 1 } / { zones: [1, 4] } / { zones: [2, 3], size: 2 }   (구역 1=왼쪽 끝 … 4=오른쪽 끝, 객석에서 무대를 볼 때 기준)
      fire     : 🔥 무대 바닥에서 불이 올라와요 (구역 1~4) — 2 (2번 구역) / [1, 4] / "all" / { zones: [2, 3], dur: 4, size: 1.5 } / "stop"
                 (dur = 몇 초 동안 올라올지(기본 2.5초), size = 크기(기본 1))
@@ -32,7 +33,7 @@ export const CUES = {
   /* INTRO + 다시! (9:26) */
   "CHLcfBuO9i8": [
     { at: "0:00", ceil: { opacity: 0.13, bright: 0.15, wmul: 3, lenmul: 1, fan: true, mask: [0, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 0], tiltDeg: 0, spread: -0.4, speed: 0, swing: 0, color: 0x59aafb }, lamp: "off", floor: "off", bg: { dim: 1, bgColor: 0x0f0f0f, bgAmt: 0.7 } },
-    { at: "1:06", ceil: { opacity: 0.38, bright: 0.1, wmul: 0.7, lenmul: 1, fan: true, mask: [1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1], tiltDeg: 30, spread: -0.38, speed: 0.35, swing: 0.03, color: 0x5239a8 }, lamp: { color: 0x5239a8, bright: 1 }, floor: { color: 0x5239a8, opacity: 0.21, bright: 0.3, wmul: 1.45, lenmul: 0.55, tiltDeg: 24, spread: 0, mask: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], speed: 0.5, swing: 0.1 }, bg: { dim: 0.76, bgColor: 0x5239a8, bgAmt: 0.89 } },
+    { at: "1:00", ceil: { opacity: 0.38, bright: 0.1, wmul: 0.7, lenmul: 1, fan: true, mask: [1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1], tiltDeg: 30, spread: -0.38, speed: 0.35, swing: 0.03, color: 0x5239a8 }, lamp: { color: 0x5239a8, bright: 1 }, floor: { color: 0x5239a8, opacity: 0.21, bright: 0.3, wmul: 1.45, lenmul: 0.55, tiltDeg: 24, spread: 0, mask: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], speed: 0.5, swing: 0.1 }, bg: { dim: 0.76, bgColor: 0x5239a8, bgAmt: 0.89 } },
     { at: "1:45", ceil: { opacity: 0.24, bright: 0.8, wmul: 0.65, lenmul: 0.65, fan: true, mask: [1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1], tiltDeg: 32, spread: 0, speed: 0.5, swing: 0.08, color: 0x83c0fc }, lamp: { color: 0x83c0fc, bright: 1 }, floor: { color: 0x2f94fa, opacity: 0.3, bright: 1.35, wmul: 0.8, lenmul: 0.55, tiltDeg: 71, spread: 0, mask: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], speed: 0.5, swing: 0.1 }, bg: { dim: 0.47, bgColor: 0x5239a8, bgAmt: 0.7 } },
     { at: "2:49", ceil: { opacity: 0.11, bright: 0, wmul: 0.7, lenmul: 1, fan: true, mask: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], tiltDeg: 7, spread: 0, speed: 0.5, swing: 0.08, color: 0xfb59fb }, lamp: { color: 0xfdadfd, bright: 1 }, floor: { color: 0xfc83fc, opacity: 0.1, bright: 0.25, wmul: 0.95, lenmul: 0.55, tiltDeg: 22, spread: -0.16, mask: [1, 1, 1, 1, 0, 0, 0, 0, 0, 0, 1, 1, 1, 1], speed: 0, swing: 0.05 }, bg: { dim: 0.1, bgColor: 0xfdadfd, bgAmt: 0.77 } },
     { at: "3:23", ceil: { opacity: 0.11, bright: 1.05, wmul: 0.95, lenmul: 1, fan: true, mask: [1, 1, 1, 1, 1, 0, 0, 1, 1, 1, 1, 1], tiltDeg: 7, spread: 0, speed: 0, swing: 0, color: 0xfff1a8, strobe: 1 }, lamp: { color: 0xfbaa59, bright: 1 }, floor: { color: 0xfff1a8, opacity: 0.16, bright: 0.9, wmul: 0.55, lenmul: 0.65, tiltDeg: 22, spread: -0.16, mask: [1, 1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1, 1], speed: 0, swing: 0, strobe: 1 }, bg: { dim: 0, bgColor: 0xfcc083, bgAmt: 0.7 } },
@@ -44,12 +45,12 @@ export const CUES = {
     { at: "5:41", ceil: { opacity: 0.19, bright: 0.85, wmul: 1.3, lenmul: 1, fan: true, mask: [1, 1, 1, 1, 0, 0, 0, 0, 1, 1, 1, 1], tiltDeg: 14, spread: -0.12, speed: 0.75, swing: 0.09, color: 0x59aafb }, lamp: { color: 0x59aafb, bright: 1 }, floor: "off", bg: { dim: 0, bgColor: 0xd7ebfe, bgAmt: 0.32 } },
     { at: "8:01", ceil: { opacity: 0.16, bright: 1, wmul: 1, lenmul: 0.65, fan: true, mask: [0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 0], tiltDeg: 74, spread: 0.6, speed: 0.5, swing: 0.08, color: 0x2f2ffa }, lamp: { color: 0x2f2ffa, bright: 1 }, floor: { color: 0x2f2ffa, opacity: 0.34, bright: 0.35, wmul: 0.8, lenmul: 0.65, tiltDeg: 80, spread: -0.16, mask: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], speed: 0, swing: 0 }, bg: { dim: 0.47, bgColor: 0xd7d7fe, bgAmt: 0.7 } },
     { at: "8:20", ceil: { opacity: 0.25, bright: 0, wmul: 1, lenmul: 0.95, fan: true, mask: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], tiltDeg: 63, spread: 0.2, speed: 0.5, swing: 0.08, color: 0x8383fc }, lamp: { color: 0xcc3754, bright: 1 }, floor: { color: 0xcc3754, opacity: 0.02, bright: 0.35, wmul: 0.8, lenmul: 0.65, tiltDeg: 80, spread: -0.16, mask: [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1], speed: 0, swing: 0 }, bg: { dim: 0, bgColor: 0xcc3754, bgAmt: 0.28 } },
-    { at: "8:42", confetti: { zones: [1, 2] } },
-    { at: "8:43", confetti: { zones: [3, 4] } },
-    { at: "8:46", confetti: { zones: 1 } },
-    { at: "8:47", confetti: { zones: 2 } },
+    { at: "8:41.9", confetti: { zones: [1, 2] } },
+    { at: "8:44", confetti: { zones: [3, 4] } },
+    { at: "8:45.9", confetti: { zones: 1 } },
+    { at: "8:46", confetti: { zones: 2 } },
     { at: "8:47", confetti: { zones: 3 } },
-    { at: "8:48", confetti: { zones: 4 } },
+    { at: "8:47.5", confetti: { zones: 4 } },
     { at: "9:20", ceil: "off", lamp: { color: null, bright: 1 }, floor: "off", bg: { dim: 0.78, bgColor: 0x292929, bgAmt: 0.89 } },
   ],
 
