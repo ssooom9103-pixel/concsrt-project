@@ -1846,7 +1846,7 @@ const homeSub = mk("div", "font:500 12px sans-serif;opacity:.65;", "");
 homeEl.appendChild(homeSub);
 const homeCount = mk("div", "margin-top:6px;background:rgba(255,255,255,.14);border-radius:20px;padding:7px 16px;font:700 14px sans-serif;", "🟢 접속 확인 중…");
 homeEl.appendChild(homeCount);
-const homeEnter = mk("button", "margin-top:10px;width:min(78vw,280px);border:0;border-radius:26px;background:#ffd93d;color:#222;font:800 20px sans-serif;padding:15px 0;box-shadow:0 4px 14px rgba(0,0,0,.35);", "입장");
+const homeEnter = mk("button", "margin-top:10px;width:min(78vw,280px);border:0;border-radius:26px;background:#ffd93d;color:#222;font:800 20px sans-serif;padding:15px 0;box-shadow:0 4px 14px rgba(0,0,0,.35);", "루시 아일랜드 입장");
 homeEnter.type = "button";
 const homeCust = mk("button", "width:min(78vw,280px);border:2px solid rgba(255,255,255,.5);border-radius:26px;background:transparent;color:#fff;font:700 16px sans-serif;padding:11px 0;", "🧑 캐릭터 변경");
 homeCust.type = "button";
@@ -1862,7 +1862,7 @@ function setScreen(s) {
   if (s === "home") {
     const nm = lsGet(NICK_KEY, "");
     homeSub.textContent = nm ? `닉네임: ${nm}` : "처음이시면 캐릭터를 꾸미고 입장해요";
-    homeEnter.textContent = "입장";
+    homeEnter.textContent = "루시 아일랜드 입장";
   }
 }
 /* 캐릭터 꾸미기 화면에 '홈으로' 버튼 */
