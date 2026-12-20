@@ -17,15 +17,20 @@
      (start 와 end 는 "분:초". end 를 안 적으면 영상 끝까지)
      연출표(stage_cues.js)의 시간은 곡 기준이 아니라 "영상 전체 시간" 기준이에요. */
 export const SONGS = [
-  { id: "fLzOw2Lv7LM", title: "테스트 1", artist: "" },      /* dur: "분:초" 를 알면 꼭 적어 주세요 (예: dur: "3:20", ) */
-  { id: "jOCUudqfW5g", title: "테스트 2", artist: "" },
-  { id: "CHLcfBuO9i8", dur: "9:26", title: "곡 1", artist: "", tracks: [
-      { title: "곡 1-1 (임시)", start: "0:00", end: "1:00" },
-      { title: "곡 1-2 (임시)", start: "1:00", end: "2:00" },
+  /* 플레이리스트: [2026 ISLAND ENCORE]
+     dur 는 "분:초" (모르면 지워도 돼요). tracks 는 영상 안의 곡별 구간이에요 — 시작/끝 시간을 알려 주시면 채울게요. */
+  { id: "CHLcfBuO9i8", dur: "9:26", title: "INTRO + 다시!", artist: "2026 ISLAND ENCORE" },   /* 구간 시간을 알려 주시면 tracks 를 넣을게요 */
+  { id: "_V1JxycIjzE", dur: "3:44", title: "아마 괜찮을 너에게", artist: "2026 ISLAND ENCORE" },
+  { id: "P7WuNFVA9D0", dur: "12:14", title: "INTRO + I Got U + 조깅 + knowhow", artist: "2026 ISLAND ENCORE", tracks: [
+      { title: "I Got U", start: "0:00", end: "4:20" },
+      { title: "조깅", start: "4:20", end: "7:31" },
+      { title: "knowhow", start: "7:31", end: "12:14" },
     ] },
-  { id: "_V1JxycIjzE", dur: "3:44", title: "곡 2", artist: "" },
-  { id: "P7WuNFVA9D0", dur: "12:14", title: "곡 3", artist: "" },
-  { id: "v8UP_9KCysg", dur: "10:31", title: "곡 4", artist: "" },
+  { id: "v8UP_9KCysg", dur: "10:31", title: "INTRO + 바쁘거든 + Magic", artist: "2026 ISLAND ENCORE", tracks: [
+      { title: "바쁘거든", start: "0:00", end: "4:50" },
+      { title: "Magic", start: "4:50", end: "10:31" },
+    ] },
+  { id: "Tqp6BDUWGBU", dur: "2:55", title: "동문서답", artist: "2026 ISLAND ENCORE" },
 ];
 
 /* 예약 규칙 */
