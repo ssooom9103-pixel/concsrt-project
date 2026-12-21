@@ -7,6 +7,7 @@
    - 나중에 응원봉 같은 걸 넣으려면 SLOTS 에 한 줄만 추가하면 돼요.
    ============================================================ */
 
+const TK_PREFIX = "@tk|";                      /* 티켓을 들고 있다는 표시 ("@tk|날짜|이름") */
 const STORE_KEY = "slogan_v1";                 /* 회원은 이 이름으로 폰/계정에 저장돼요 (script.js ACCT_KEYS 와 같아야 해요) */
 const TEXT_MAX = 12;                            /* 글자 수 (한 줄) */
 const DESIGNS = ["단색", "별", "하트", "반짝", "그라데이션", "구름", "음표", "밤하늘", "이중 테두리", "불꽃놀이", "클로버"];
@@ -33,7 +34,7 @@ export function init(ctx) {
   const el = (tag, css, text) => { const e = document.createElement(tag); if (css) e.style.cssText = css; if (text !== undefined) e.textContent = text; return e; };
 
   /* ---------- 내 슬로건 (회원은 저장, 게스트는 이 접속 동안만) ---------- */
-  let mine = null, held = false;
+  let mine = null, held = false, heldTk = false, curTk = null;
   try { if (ctx.isMember()) { const raw = localStorage.getItem(STORE_KEY); if (raw) mine = clean(JSON.parse(raw)); } } catch (e) {}
   if (!mine || !mine.t) mine = clean(DEFAULT_SLOGAN);
   const saveMine = () => { if (!ctx.isMember()) return; try { localStorage.setItem(STORE_KEY, JSON.stringify(mine)); } catch (e) {} };
@@ -137,13 +138,73 @@ export function init(ctx) {
     if (u.slGrp) { g.remove(u.slGrp); if (u.slMat) u.slMat.dispose(); u.slGrp = null; u.slMat = null; }
     u.slKey = "";
   }
+  /* ---- 오늘의 티켓 (손에 들 수 있어요) ---- */
+  const TW = 0.42, TH = 0.67, TY = 0.8;                                      /* 티켓 가로·세로·높이 (실제 티켓 비율 54:86) */
+  const tkG = new THREE.PlaneGeometry(TW, TH), tkCache = new Map();
+  const WD = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
+  let tkImg = null, tkImgOk = false;
+  function drawTkFront(c) {
+    const W = c.width, H = c.height, g = c.getContext("2d");
+    const gr = g.createLinearGradient(0, 0, W * 0.4, H); gr.addColorStop(0, "#2b1f4a"); gr.addColorStop(0.55, "#5a3a8a"); gr.addColorStop(1, "#a24a8f");
+    g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.fillStyle = "rgba(255,255,255,.82)"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `700 ${W * 0.13}px sans-serif`;
+    g.fillText("LUCY", W / 2, H * 0.45); g.fillText("CONCERT", W / 2, H * 0.45 + W * 0.17);
+    if (tkImgOk) { const r = Math.max(W / tkImg.width, H / tkImg.height), w = tkImg.width * r, h = tkImg.height * r; g.drawImage(tkImg, (W - w) / 2, (H - h) / 2, w, h); }
+  }
+  function drawTkBack(c, d, name) {
+    const W = c.width, H = c.height, g = c.getContext("2d"), u = W / 54;
+    const gr = g.createLinearGradient(0, H * 0.4, 0, H); gr.addColorStop(0, "#ffffff"); gr.addColorStop(1, "#e4e2fa"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+    g.fillStyle = "#2a1c2c"; g.fillRect(0, 0, W, H * 0.15);
+    g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `600 ${5 * u}px serif`; g.fillText("TICKET", W / 2, H * 0.075);
+    g.fillStyle = "#111"; g.textAlign = "left"; g.textBaseline = "top";
+    const wd = WD[new Date(d + "T00:00:00Z").getUTCDay()];
+    g.font = `700 ${3.6 * u}px sans-serif`; g.fillText(`${d} [${wd}]`, 4 * u, H * 0.2); g.fillText("LUCY ISLAND", 4 * u, H * 0.2 + 5 * u);
+    g.font = `700 ${3 * u}px sans-serif`; g.fillText("(루시 아일랜드 스테이지)", 4 * u, H * 0.2 + 10 * u);
+    g.font = `800 ${5.2 * u}px sans-serif`; g.fillText(name, 4 * u, H * 0.2 + 16 * u, W - 8 * u);
+    g.fillStyle = "#222"; g.fillRect(4 * u, H * 0.62, W - 8 * u, Math.max(1, u * 0.25));
+    g.fillStyle = "#8a86a8"; g.font = `700 ${2.4 * u}px sans-serif`; g.textAlign = "right"; g.textBaseline = "bottom"; g.fillText("비공식 팬 프로젝트", W - 4 * u, H - 3 * u);
+  }
+  try {
+    tkImg = new Image();
+    tkImg.onload = () => { tkImgOk = true; for (const e of tkCache.values()) { drawTkFront(e.fc); e.ft.needsUpdate = true; } drawTkFront(thumb2); };
+    tkImg.src = ctx.ticketImg;
+  } catch (e) {}
+  const parseTk = (str) => {
+    if (!str || !str.startsWith(TK_PREFIX) || str.length > 60) return null;
+    const p = str.split("|"); if (p.length !== 3 || !/^\d{4}-\d{2}-\d{2}$/.test(p[1])) return null;
+    return { d: p[1], name: p[2] || "관객" };
+  };
+  function buildTk(g, str, p) {
+    drop(g);
+    let e = tkCache.get(str);
+    if (!e) {
+      const fc = document.createElement("canvas"), bc = document.createElement("canvas"); fc.width = bc.width = 270; fc.height = bc.height = 430;
+      drawTkFront(fc); drawTkBack(bc, p.d, p.name);
+      const mkT = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
+      e = { fc, bc, ft: mkT(fc), bt: mkT(bc) }; tkCache.set(str, e);
+    }
+    const m1 = new THREE.MeshBasicMaterial({ map: e.ft }), m2 = new THREE.MeshBasicMaterial({ map: e.bt });
+    const grp = new THREE.Group();
+    const front = new THREE.Mesh(tkG, m1); front.rotation.y = Math.PI; front.position.set(0, TY, BZ - 0.02);     /* 앞에서 보면 앞면 그림 */
+    const back = new THREE.Mesh(tkG, m2); back.position.set(0, TY, BZ + 0.02);                                  /* 내 쪽(뒤)에서는 날짜·이름이 적힌 뒷면 */
+    grp.add(front, back); g.add(grp);
+    g.userData.slKey = str; g.userData.slGrp = grp; g.userData.slMat = { dispose() { m1.dispose(); m2.dispose(); } };
+  }
   SLG.apply = (g, str, T) => {
     if (!g) return;
-    const u = g.userData, s = str ? decode(str) : null;
+    const u = g.userData, sw = Math.sin(T * 3 + (g.id || 0)) * 0.03;
+    if (str && str.startsWith(TK_PREFIX)) {                                   /* 티켓을 들고 있어요 (날짜가 지났으면 안 보여요) */
+      const p = parseTk(str);
+      if (!p || p.d !== ctx.todayKey()) { if (u.slKey) drop(g); return; }
+      if (u.slKey !== str) buildTk(g, str, p);
+      u.armL.position.set(-0.27, 0.95, -0.15); u.armR.position.set(0.27, 0.95, -0.15);
+      u.armL.rotation.set(Math.PI * 0.4, 0, 0.05); u.armR.rotation.set(Math.PI * 0.4, 0, -0.05);
+      u.slGrp.rotation.z = sw; return;
+    }
+    const s = str ? decode(str) : null;
     if (!s) { if (u.slKey) drop(g); return; }
     if (u.slKey !== str) build(g, str, s);
-    const sw = Math.sin(T * 3 + (g.id || 0)) * 0.03;                        /* 앞으로 나란히, 손으로 판 양쪽을 잡고 살짝 흔들어요 */
-    u.armL.position.set(-0.5, 0.95, -0.15); u.armR.position.set(0.5, 0.95, -0.15);
+    u.armL.position.set(-0.5, 0.95, -0.15); u.armR.position.set(0.5, 0.95, -0.15);   /* 앞으로 나란히, 손으로 판 양쪽을 잡고 살짝 흔들어요 */
     u.armL.rotation.set(Math.PI * 0.38, 0, 0.12); u.armR.rotation.set(Math.PI * 0.38, 0, -0.12);
     u.slGrp.rotation.z = sw;
   };
@@ -161,24 +222,42 @@ export function init(ctx) {
   const edit = el("button", "position:absolute;right:-9px;top:-11px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:#4d96ff;color:#fff;font:700 13px sans-serif;padding:0;line-height:1;", "✏");
   edit.type = "button"; edit.setAttribute("aria-label", "슬로건 꾸미기");
   slot.append(thumb, num, nm, edit); bar.appendChild(slot);
+  /* 2번 칸: 오늘의 티켓 (오늘 티켓을 받았을 때만 나타나요, 날짜가 지나면 사라져요 — 기록은 폰의 티켓 앱에 남아요) */
+  const slot2 = el("button", "position:relative;width:78px;height:58px;border:3px solid rgba(255,255,255,.55);border-radius:12px;background:rgba(0,0,0,.35);padding:0;display:none;");
+  slot2.type = "button"; slot2.setAttribute("aria-label", "오늘의 티켓 들기/내리기");
+  const thumb2 = el("canvas", "width:22px;height:34px;display:block;margin:4px auto 0;border-radius:3px;box-shadow:0 1px 3px rgba(0,0,0,.5);");
+  thumb2.width = 88; thumb2.height = 140;
+  slot2.append(thumb2, el("span", "position:absolute;left:4px;top:1px;font:800 11px sans-serif;color:#fff;text-shadow:0 1px 2px #000;", "2"),
+    el("span", "position:absolute;left:0;right:0;bottom:1px;font:700 10px sans-serif;color:#fff;text-shadow:0 1px 2px #000;", "오늘 티켓"));
+  bar.appendChild(slot2);
   document.body.appendChild(bar);
   const refreshThumb = () => draw(thumb, mine);
-  const refreshSlot = () => { slot.style.borderColor = held ? "#ffd93d" : "rgba(255,255,255,.55)"; slot.style.background = held ? "rgba(255,217,61,.28)" : "rgba(0,0,0,.35)"; };
-  const publish = () => ctx.setMySlogan(held ? encode(mine) : "");
-  const setHeld = (v) => { held = !!v; refreshSlot(); publish(); };
-  refreshThumb(); refreshSlot();
+  const refreshSlot = () => {
+    slot.style.borderColor = held ? "#ffd93d" : "rgba(255,255,255,.55)"; slot.style.background = held ? "rgba(255,217,61,.28)" : "rgba(0,0,0,.35)";
+    slot2.style.borderColor = heldTk ? "#ffd93d" : "rgba(255,255,255,.55)"; slot2.style.background = heldTk ? "rgba(255,217,61,.28)" : "rgba(0,0,0,.35)";
+  };
+  const tkStr = () => TK_PREFIX + curTk.d + "|" + Array.from(String(curTk.name || "관객").replace(/[|\n\r\t]/g, " ")).slice(0, 12).join("");
+  const publish = () => ctx.setMySlogan(held ? encode(mine) : heldTk && curTk ? tkStr() : "");
+  const setHeld = (v) => { held = !!v; if (held) heldTk = false; refreshSlot(); publish(); };          /* 손에는 한 번에 하나만 들어요 */
+  const setHeldTk = (v) => { heldTk = !!v && !!curTk; if (heldTk) held = false; refreshSlot(); publish(); };
+  refreshThumb(); refreshSlot(); drawTkFront(thumb2);
   slot.addEventListener("click", (e) => { if (e.target === edit) return; setHeld(!held); });
   edit.addEventListener("click", (e) => { e.stopPropagation(); openEditor(); });
+  slot2.addEventListener("click", () => setHeldTk(!heldTk));
   addEventListener("keydown", (e) => {
     if (!ctx.getInGame() || e.repeat || e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target && e.target.tagName; if (t === "INPUT" || t === "TEXTAREA") return;
     if (e.key === SLOTS[0].key) setHeld(!held);
+    else if (e.key === "2" && curTk) setHeldTk(!heldTk);
   });
   let wasIn = false;
   setInterval(() => {                                                      /* 게임 안에서만 보이고, 나가면 내려요 */
     const inG = !!ctx.getInGame();
     bar.style.display = inG ? "flex" : "none";
-    if (wasIn && !inG) { held = false; refreshSlot(); }
+    curTk = inG ? ctx.getTodayTicket() : null;                              /* 오늘 티켓이 있을 때만 2번 칸이 보여요 */
+    slot2.style.display = curTk ? "block" : "none";
+    if (heldTk && !curTk) { heldTk = false; refreshSlot(); publish(); }    /* 날짜가 바뀌면 손에서도 사라져요 */
+    if (wasIn && !inG) { held = false; heldTk = false; refreshSlot(); }
     wasIn = inG;
   }, 400);
 
