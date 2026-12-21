@@ -817,6 +817,7 @@ let yaw = 0, pitch = 0, firstPerson = false, running = false;
 let myName = "", myEm = "", myEt = 0;
 let sitting = null, sitPrevFP = false;            /* 앉아 있는 의자(없으면 null), 앉기 전 시점 */
 let mySl = "";                                    /* 내가 들고 있는 슬로건 (짧은 글, 안 들면 빈 글) */
+const GUIDE = { open: null };                     /* guide.js 가 채워 줘요 */
 const SLG = { apply: null };                      /* slogan.js 가 채워 줘요 */
 const JUMP_POWER = 0.15, GRAV = 0.01;
 const avatar = { g: null };
@@ -1377,13 +1378,13 @@ function buildPhone() {
 
   /* 홈 화면 */
   const home = mk("div", "flex:1;display:flex;flex-wrap:wrap;align-content:flex-start;gap:14px 10px;padding:22px 16px;background:linear-gradient(160deg,#cfe3ff,#f3e6ff);");
-  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["📝", "방명록", "gb"], ["📷", "사진첩", "pg"], ["🎵", "곡 예약", "sg"], ["🛍️", "상점", ""], ["👤", "내 정보", "me"]];
+  const apps = [["💬", "채팅", "chat"], ["🎫", "티켓", "ticket"], ["📝", "방명록", "gb"], ["📷", "사진첩", "pg"], ["🎵", "곡 예약", "sg"], ["❓", "도움말", "help"], ["👤", "내 정보", "me"]];
   apps.forEach(([ic, nm, go]) => {
     const a = mk("button", "width:60px;border:0;background:none;padding:0;display:flex;flex-direction:column;align-items:center;gap:5px;");
     a.type = "button";
     a.appendChild(mk("div", `width:54px;height:54px;border-radius:15px;background:#fff;box-shadow:0 2px 6px rgba(0,0,0,.18);font-size:28px;line-height:54px;text-align:center;${go ? "" : "opacity:.55;"}`, ic));
     a.appendChild(mk("div", "font:600 11px sans-serif;color:#223;", nm));
-    a.addEventListener("click", () => { if (go) showView(go); else toast(nm + " 기능은 준비 중이에요"); });
+    a.addEventListener("click", () => { if (go === "help") { closePhone(); if (GUIDE.open) GUIDE.open(); } else if (go) showView(go); else toast(nm + " 기능은 준비 중이에요"); });
     home.appendChild(a);
   });
   screen.appendChild(home);
@@ -2031,14 +2032,14 @@ const EXT_CTX = {
     release: () => { syncHold = false; try { vsync.force(); } catch (e) {} },
   },
   serverNow, hasBad, LINK_RE, cleanName, cleanMsg, bindWarn,
-  THREE, SLG, isMember: () => !!(auth.currentUser && !auth.currentUser.isAnonymous),
+  THREE, SLG, GUIDE, isMember: () => !!(auth.currentUser && !auth.currentUser.isAnonymous),
   setMySlogan: (str) => { mySl = str || ""; sendState(true); },
   openColorPicker, getMyId: () => myId, getMyName: () => myName, getInGame: () => inGame, getIsAdmin: () => isAdmin, isAdminUid: (u) => ADMINS.has(u),
   getPhoneView: () => phoneView, showView, openPhone, closePhone,
   ACCT_KEYS, needGate, markGateShown: () => { gateShown = true; }, gateDone: () => gateResolve(),
 };
 setTimeout(() => { const b = document.getElementById("boot"); if (b) b.remove(); }, 20000);   /* 안전장치: 로딩 화면이 남지 않게 */
-for (const f of ["./account.js", "./guestbook.js", "./photo.js", "./admin.js", "./effects.js", "./jukebox.js", "./slogan.js"]) {
+for (const f of ["./account.js", "./guestbook.js", "./photo.js", "./admin.js", "./effects.js", "./jukebox.js", "./slogan.js", "./guide.js"]) {
   import(f + "?t=" + Date.now()).then((m) => m.init(EXT_CTX)).catch((e) => {
     console.log("확장 기능 오류", f, e);
     if (f === "./effects.js") setTimeout(() => { if (isAdmin) toast("연출 파일(effects.js)을 못 불러왔어요: " + (e && e.message || e)); }, 4000);
