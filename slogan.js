@@ -139,20 +139,22 @@ export function init(ctx) {
     u.slKey = "";
   }
   /* ---- 오늘의 티켓 (손에 들 수 있어요) ---- */
-  const TW = 0.42, TH = 0.67, TY = 0.8;                                      /* 티켓 가로·세로·높이 (실제 티켓 비율 54:86) */
+  const TW = 0.34, TH = 0.54, TY = 0.95, TX = 0.5, TZ = -0.46;                           /* 티켓 가로·세로·높이·오른쪽으로 떨어진 거리 (실제 티켓 비율 54:86) */
   const tkG = new THREE.PlaneGeometry(TW, TH), tkCache = new Map();
   const WD = ["SUN", "MON", "TUE", "WED", "THU", "FRI", "SAT"];
   let tkImg = null, tkImgOk = false;
+  const roundClip = (g, W, H) => { const r = W * 0.1; g.clearRect(0, 0, W, H); g.beginPath(); g.moveTo(r, 0); g.arcTo(W, 0, W, H, r); g.arcTo(W, H, 0, H, r); g.arcTo(0, H, 0, 0, r); g.arcTo(0, 0, W, 0, r); g.closePath(); g.clip(); };   /* 모서리를 둥글게 */
   function drawTkFront(c) {
-    const W = c.width, H = c.height, g = c.getContext("2d");
+    const W = c.width, H = c.height, g = c.getContext("2d"); g.save(); roundClip(g, W, H);
     const gr = g.createLinearGradient(0, 0, W * 0.4, H); gr.addColorStop(0, "#2b1f4a"); gr.addColorStop(0.55, "#5a3a8a"); gr.addColorStop(1, "#a24a8f");
     g.fillStyle = gr; g.fillRect(0, 0, W, H);
     g.fillStyle = "rgba(255,255,255,.82)"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `700 ${W * 0.13}px sans-serif`;
     g.fillText("LUCY", W / 2, H * 0.45); g.fillText("CONCERT", W / 2, H * 0.45 + W * 0.17);
     if (tkImgOk) { const r = Math.max(W / tkImg.width, H / tkImg.height), w = tkImg.width * r, h = tkImg.height * r; g.drawImage(tkImg, (W - w) / 2, (H - h) / 2, w, h); }
+    g.restore();
   }
   function drawTkBack(c, d, name) {
-    const W = c.width, H = c.height, g = c.getContext("2d"), u = W / 54;
+    const W = c.width, H = c.height, g = c.getContext("2d"), u = W / 54; g.save(); roundClip(g, W, H);
     const gr = g.createLinearGradient(0, H * 0.4, 0, H); gr.addColorStop(0, "#ffffff"); gr.addColorStop(1, "#e4e2fa"); g.fillStyle = gr; g.fillRect(0, 0, W, H);
     g.fillStyle = "#2a1c2c"; g.fillRect(0, 0, W, H * 0.15);
     g.fillStyle = "#fff"; g.textAlign = "center"; g.textBaseline = "middle"; g.font = `600 ${5 * u}px serif`; g.fillText("TICKET", W / 2, H * 0.075);
@@ -163,6 +165,7 @@ export function init(ctx) {
     g.font = `800 ${5.2 * u}px sans-serif`; g.fillText(name, 4 * u, H * 0.2 + 16 * u, W - 8 * u);
     g.fillStyle = "#222"; g.fillRect(4 * u, H * 0.62, W - 8 * u, Math.max(1, u * 0.25));
     g.fillStyle = "#8a86a8"; g.font = `700 ${2.4 * u}px sans-serif`; g.textAlign = "right"; g.textBaseline = "bottom"; g.fillText("비공식 팬 프로젝트", W - 4 * u, H - 3 * u);
+    g.restore();
   }
   try {
     tkImg = new Image();
@@ -183,10 +186,10 @@ export function init(ctx) {
       const mkT = (c) => { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t; };
       e = { fc, bc, ft: mkT(fc), bt: mkT(bc) }; tkCache.set(str, e);
     }
-    const m1 = new THREE.MeshBasicMaterial({ map: e.ft }), m2 = new THREE.MeshBasicMaterial({ map: e.bt });
+    const m1 = new THREE.MeshBasicMaterial({ map: e.ft, transparent: true, alphaTest: 0.5 }), m2 = new THREE.MeshBasicMaterial({ map: e.bt, transparent: true, alphaTest: 0.5 });
     const grp = new THREE.Group();
-    const front = new THREE.Mesh(tkG, m1); front.rotation.y = Math.PI; front.position.set(0, TY, BZ - 0.02);     /* 앞에서 보면 앞면 그림 */
-    const back = new THREE.Mesh(tkG, m2); back.position.set(0, TY, BZ + 0.02);                                  /* 내 쪽(뒤)에서는 날짜·이름이 적힌 뒷면 */
+    const front = new THREE.Mesh(tkG, m1); front.rotation.y = Math.PI; front.position.set(TX, TY, TZ - 0.01);     /* 앞에서 보면 앞면 그림 */
+    const back = new THREE.Mesh(tkG, m2); back.position.set(TX, TY, TZ + 0.01);                                  /* 내 쪽(뒤)에서는 날짜·이름이 적힌 뒷면 */
     grp.add(front, back); g.add(grp);
     g.userData.slKey = str; g.userData.slGrp = grp; g.userData.slMat = { dispose() { m1.dispose(); m2.dispose(); } };
   }
@@ -197,8 +200,8 @@ export function init(ctx) {
       const p = parseTk(str);
       if (!p || p.d !== ctx.todayKey()) { if (u.slKey) drop(g); return; }
       if (u.slKey !== str) buildTk(g, str, p);
-      u.armL.position.set(-0.27, 0.95, -0.15); u.armR.position.set(0.27, 0.95, -0.15);
-      u.armL.rotation.set(Math.PI * 0.4, 0, 0.05); u.armR.rotation.set(Math.PI * 0.4, 0, -0.05);
+      u.armR.position.set(0.5, 0.95, -0.1);                                   /* 오른손 하나로 들어요 (왼팔은 그대로) */
+      u.armR.rotation.set(Math.PI * 0.4, 0, -0.1);
       u.slGrp.rotation.z = sw; return;
     }
     const s = str ? decode(str) : null;
