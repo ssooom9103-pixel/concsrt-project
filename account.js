@@ -81,7 +81,7 @@ export function init(ctx) {
   const mkBtn = (txt, css, fn) => { const b = el("button", "border:0;border-radius:13px;font:700 14px sans-serif;padding:12px 14px;" + css, txt); b.type = "button"; if (fn) b.addEventListener("click", fn); return b; };
   function modal(titleText, buildBody) {
     const ov = el("div", "position:fixed;inset:0;z-index:520;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-family:sans-serif;padding:10px;box-sizing:border-box;");
-    const box = el("div", "width:min(360px,100%);max-height:94vh;overflow:auto;background:#fff;border-radius:18px;padding:16px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.5);color:#222;");
+    const box = el("div", "width:min(360px,100%);max-height:94vh;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#fff;border-radius:18px;padding:16px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.5);color:#222;");
     box.appendChild(el("div", "text-align:center;font:800 17px sans-serif;margin-bottom:12px;", titleText));
     ov.appendChild(box);
     const close = () => ov.remove();
@@ -106,7 +106,7 @@ export function init(ctx) {
   const msgBox = () => el("div", "min-height:18px;font:600 12.5px sans-serif;color:#e5232d;margin:2px 2px 8px;line-height:1.4;");
 
   function privacyBox(h) {
-    const b = el("div", `max-height:${h}px;overflow:auto;-webkit-overflow-scrolling:touch;background:#f4f6fb;border-radius:12px;padding:10px 12px;margin:8px 0;font:12px sans-serif;line-height:1.55;color:#445;`);
+    const b = el("div", `max-height:${h}px;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#f4f6fb;border-radius:12px;padding:10px 12px;margin:8px 0;font:12px sans-serif;line-height:1.55;color:#445;`);
     b.appendChild(el("div", "font:800 12.5px sans-serif;margin-bottom:4px;color:#223;", "개인정보 안내"));
     PRIVACY.forEach(([t, d]) => { b.appendChild(el("div", "font:800 12px sans-serif;margin-top:6px;color:#223;", t)); b.appendChild(el("div", "", d)); });
     return b;
