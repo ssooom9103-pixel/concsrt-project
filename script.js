@@ -391,6 +391,7 @@ const HAIR_COLORS = ["#222222", "#4a3426", "#8a5a3b", "#e0b04a", "#f0e6c8", "#c8
 const BODY = { cy: 0.95, rx: 0.6, ry: 0.72, rz: 0.55 };   /* 둥근 몸(타원체) 크기 */
 const LINE_M = new THREE.MeshBasicMaterial({ color: 0x4a4048, side: THREE.BackSide });
 const ARM_X = 0.56, ARM_Y = 0.95, LEG_X = 0.2, LEG_Y = 0.3;
+const EYE_H = 1.75;     /* 1인칭 눈 높이 (3인칭 카메라가 바라보는 높이도 이걸 따라가요). 더 높이려면 숫자를 키우세요 */
 const AV_SCALE = 0.9;   /* 캐릭터 전체 크기(키 약 1.6m) */
 
 function makeLabel(text, admin) {
@@ -1974,9 +1975,9 @@ function animate() {
     animateAvatar(g, T, me.speed, em, myEt, running);
     if (SLG.apply) SLG.apply(g, mySl, T);
 
-    const hy = me.y + 1.4;
+    const hy = me.y + EYE_H - 0.05;
     if (firstPerson) {
-      camera.position.set(me.x, me.y + 1.45, me.z);
+      camera.position.set(me.x, me.y + EYE_H, me.z);
     } else {
       const f = new THREE.Vector3(-Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), -Math.cos(yaw) * Math.cos(pitch));
       const cx = me.x - f.x * 6, cy = hy - f.y * 6, cz = me.z - f.z * 6;
