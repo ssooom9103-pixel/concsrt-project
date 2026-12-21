@@ -62,7 +62,7 @@ const videoRef = ref(db, `rooms/${ROOM}/video`);
 const playersRef = ref(db, `rooms/${ROOM}/players`);
 let myId = null, myRef = null;
 /* 계정: 로그인한 사람은 서버에 저장된 폰 속 정보를 먼저 불러와요 (아래 코드들이 읽기 전에) */
-const ACCT_KEYS = [["tk", "tickets_v1"], ["nick", "nick_v1"], ["st", "status_v1"], ["cust", "lucyCust2"], ["fx", "fxq_v1"], ["cam", "camSet_v1"], ["rc", "colorRecent_v1"]];
+const ACCT_KEYS = [["tk", "tickets_v1"], ["nick", "nick_v1"], ["st", "status_v1"], ["cust", "lucyCust2"], ["fx", "fxq_v1"], ["cam", "camSet_v1"], ["rc", "colorRecent_v1"], ["sl", "slogan_v1"]];
 try { await auth.authStateReady(); } catch (e) {}
 if (auth.currentUser && !auth.currentUser.isAnonymous) {
   try {
@@ -808,6 +808,8 @@ function openColorPicker(title, start, onLive, previewEl) {
 const me = { x: 0, y: 0, z: 88, vy: 0, ry: 0, speed: 0, onGround: true };
 let yaw = 0, pitch = 0, firstPerson = false, running = false;
 let myName = "", myEm = "", myEt = 0;
+let mySl = "";                                    /* 내가 들고 있는 슬로건 (짧은 글, 안 들면 빈 글) */
+const SLG = { apply: null };                      /* slogan.js 가 채워 줘요 */
 const JUMP_POWER = 0.15, GRAV = 0.01;
 const avatar = { g: null };
 
@@ -975,7 +977,7 @@ function applyPlayers(v) {
       if (r) scene.remove(r.g);
       r = remotes[id] = spawnRemote(d, id);
     }
-    Object.assign(r, { tx: d.x || 0, ty: d.y || 0, tz: d.z || 0, try_: d.ry || 0, em: d.em || "", et: d.et || 0, t: d.t || serverNow() });
+    Object.assign(r, { tx: d.x || 0, ty: d.y || 0, tz: d.z || 0, try_: d.ry || 0, em: d.em || "", sl: typeof d.sl === "string" ? d.sl : "", et: d.et || 0, t: d.t || serverNow() });
   }
 }
 ready.then(() => {
@@ -987,12 +989,13 @@ function sendState(force) {
   if (!inGame || !myRef) return;
   const n = performance.now();
   if (!force && n - lastSend < 200) return;
-  const key = [me.x.toFixed(2), me.y.toFixed(2), me.z.toFixed(2), me.ry.toFixed(2), myEm, myEt].join();
+  const key = [me.x.toFixed(2), me.y.toFixed(2), me.z.toFixed(2), me.ry.toFixed(2), myEm, myEt, mySl].join();
   if (!force && key === lastSent && n - lastForce < 5000) return;
   lastSend = n; lastSent = key; if (n - lastForce >= 5000) lastForce = n;
   set(myRef, {
     name: myName, c: cust.shirt, hc: cust.hair, f: cust.face, h: cust.hs, b: cust.blush ? 1 : 0,
-    x: me.x, y: me.y, z: me.z, ry: me.ry, em: myEm, et: myEt, t: serverTimestamp()
+    x: me.x, y: me.y, z: me.z, ry: me.ry, em: myEm, et: myEt, t: serverTimestamp(),
+    ...(mySl ? { sl: mySl } : {})                       /* 슬로건을 들었을 때만 보내요 */
   }).catch((e) => { console.log("저장 실패", e); });
 }
 function leave() { if (myRef) { try { remove(myRef); } catch (e) {} } }
@@ -1824,7 +1827,7 @@ $("exitBtn").addEventListener("click", () => {
   try { if (inGame && Object.keys(lastPlayers || {}).filter((k) => k !== myId).length === 0 && curNow && !videoOff) set(ref(db, `rooms/${ROOM}/video/pa`), serverNow()).catch(() => {}); } catch (e) {}
   try { for (const it of pendingQueue()) if (it.u === myId) remove(ref(db, `rooms/${ROOM}/queue/${it.key}`)).catch(() => {}); } catch (e) {}   /* 나가면 내가 예약해 둔 대기 곡은 지워요 */
   vsync.reset(); syncHold = false;                                 /* 다시 들어오면 영상을 새로 불러와요 */
-  inGame = false;
+  inGame = false; mySl = "";
   setCtl(false);
   try { yt && yt.pauseVideo(); } catch (e) {}
   if (myRef) remove(myRef).catch(() => {});
@@ -1925,6 +1928,7 @@ function animate() {
     g.position.set(me.x, me.y, me.z); g.rotation.y = me.ry; g.visible = !firstPerson;
     const em = myEm && (serverNow() - myEt) / 1000 < (EMOTE_DUR[myEm] || 0) ? myEm : "";
     animateAvatar(g, T, me.speed, em, myEt, running);
+    if (SLG.apply) SLG.apply(g, mySl, T);
 
     const hy = me.y + 1.4;
     if (firstPerson) {
@@ -1947,6 +1951,7 @@ function animate() {
       r.speed += (spd - r.speed) * 0.3;
       r.g.visible = serverNow() - r.t < 30000;   // 30초 넘게 신호 없으면 숨김
       animateAvatar(r.g, T, r.speed, r.em, r.et, r.speed > 0.15);
+      if (SLG.apply) SLG.apply(r.g, r.sl, T);
     }
   } else {
     camera.position.set(0, 9, 128);
@@ -1980,12 +1985,14 @@ const EXT_CTX = {
     release: () => { syncHold = false; try { vsync.force(); } catch (e) {} },
   },
   serverNow, hasBad, LINK_RE, cleanName, cleanMsg, bindWarn,
+  THREE, SLG, isMember: () => !!(auth.currentUser && !auth.currentUser.isAnonymous),
+  setMySlogan: (str) => { mySl = str || ""; sendState(true); },
   openColorPicker, getMyId: () => myId, getMyName: () => myName, getInGame: () => inGame, getIsAdmin: () => isAdmin, isAdminUid: (u) => ADMINS.has(u),
   getPhoneView: () => phoneView, showView, openPhone, closePhone,
   ACCT_KEYS, needGate, markGateShown: () => { gateShown = true; }, gateDone: () => gateResolve(),
 };
 setTimeout(() => { const b = document.getElementById("boot"); if (b) b.remove(); }, 20000);   /* 안전장치: 로딩 화면이 남지 않게 */
-for (const f of ["./account.js", "./guestbook.js", "./photo.js", "./admin.js", "./effects.js", "./jukebox.js"]) {
+for (const f of ["./account.js", "./guestbook.js", "./photo.js", "./admin.js", "./effects.js", "./jukebox.js", "./slogan.js"]) {
   import(f + "?t=" + Date.now()).then((m) => m.init(EXT_CTX)).catch((e) => {
     console.log("확장 기능 오류", f, e);
     if (f === "./effects.js") setTimeout(() => { if (isAdmin) toast("연출 파일(effects.js)을 못 불러왔어요: " + (e && e.message || e)); }, 4000);
