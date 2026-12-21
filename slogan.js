@@ -186,7 +186,7 @@ export function init(ctx) {
   function openEditor() {
     const work = clean(mine);
     const ov = el("div", "position:fixed;inset:0;z-index:480;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-family:sans-serif;padding:10px;box-sizing:border-box;");
-    const box = el("div", "width:min(380px,100%);max-height:94vh;overflow:auto;background:#fff;border-radius:18px;padding:16px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.5);color:#222;");
+    const box = el("div", "width:min(380px,100%);max-height:94vh;overflow:auto;-webkit-overflow-scrolling:touch;touch-action:pan-y;background:#fff;border-radius:18px;padding:16px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.5);color:#222;");
     ov.appendChild(box);
     box.appendChild(el("div", "text-align:center;font:800 17px sans-serif;margin-bottom:10px;", "🪧 슬로건 꾸미기"));
     const pv = el("canvas", "display:block;width:62%;aspect-ratio:2/1;margin:0 auto 12px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.25);background:#eee;");
