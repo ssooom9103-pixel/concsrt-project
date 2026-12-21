@@ -2035,6 +2035,8 @@ const EXT_CTX = {
     release: () => { syncHold = false; try { vsync.force(); } catch (e) {} },
   },
   serverNow, hasBad, LINK_RE, cleanName, cleanMsg, bindWarn,
+  todayKey, ticketImg: TK_FRONT_IMG,
+  getTodayTicket: () => { const d = todayKey(), tk = loadTickets()[d] || {}; const k = TK_TYPES.find((x) => tk[x]); return k ? { d, name: tk[k].name || myName || "관객" } : null; },
   THREE, SLG, GUIDE, isMember: () => !!(auth.currentUser && !auth.currentUser.isAnonymous),
   setMySlogan: (str) => { mySl = str || ""; sendState(true); },
   openColorPicker, getMyId: () => myId, getMyName: () => myName, getInGame: () => inGame, getIsAdmin: () => isAdmin, isAdminUid: (u) => ADMINS.has(u),
