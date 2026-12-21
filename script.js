@@ -68,7 +68,10 @@ if (auth.currentUser && !auth.currentUser.isAnonymous) {
   try {
     const snap = await Promise.race([get(ref(db, `users/${auth.currentUser.uid}/data`)), new Promise((r) => setTimeout(() => r(null), 5000))]);
     const d = snap && snap.val ? snap.val() : null;
-    if (d) for (const [k, key] of ACCT_KEYS) { if (typeof d[k] === "string") { try { localStorage.setItem(key, d[k]); } catch (e) {} } }
+    if (d) for (const [k, key] of ACCT_KEYS) {
+      if (typeof d[k] === "string") { try { localStorage.setItem(key, d[k]); } catch (e) {} }
+      else if (k === "sl") { try { localStorage.removeItem(key); } catch (e) {} }          /* 다른 계정이 남긴 슬로건이 섞이지 않게 */
+    }
   } catch (e) { console.log("계정 정보 불러오기 실패", e); }
 }
 let gateResolve = null, gateShown = false;
