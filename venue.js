@@ -922,6 +922,7 @@ export function buildExterior(THREE, scene, P) {
       }
     }
     const total = spots.length;
+    if (STAGE) STAGE.seatSpots = spots;                                          // 앉을 수 있는 자리 목록 (script.js 가 써요)
     const seatM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.66, 0.12, 0.52), basic({ color: CH }), total);
     const backM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.66, 0.56, 0.1), basic({ color: CH }), total);
     const stemM = new THREE.InstancedMesh(new THREE.BoxGeometry(0.1, 0.36, 0.1), basic({ color: METAL }), total);
