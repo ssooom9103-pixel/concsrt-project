@@ -9,8 +9,8 @@
 
 const STORE_KEY = "slogan_v1";                 /* 회원은 이 이름으로 폰/계정에 저장돼요 (script.js ACCT_KEYS 와 같아야 해요) */
 const TEXT_MAX = 12;                            /* 글자 수 (한 줄) */
-const DESIGNS = ["단색", "줄무늬", "물방울", "별", "하트", "반짝"];
-const DEFAULT_SLOGAN = { t: "루시", bg: 5, bc: "#ff8ab5", tc: "#ffffff", sz: 3 };
+const DESIGNS = ["단색", "별", "하트", "반짝", "그라데이션", "구름", "음표", "밤하늘", "이중 테두리", "불꽃놀이", "클로버"];
+const DEFAULT_SLOGAN = { t: "루시", bg: 3, bc: "#ff8ab5", tc: "#ffffff", sz: 3 };
 const TB_BOTTOM = 12;                           /* 툴바가 화면 아래에서 떨어진 거리(px) — 다른 버튼과 겹치면 여기를 바꾸세요 */
 
 const hexOk = (s, d) => (typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : d);
@@ -41,6 +41,16 @@ export function init(ctx) {
   /* ---------- 그림 그리기 (판, 미리보기, 툴바 칸 모두 같은 함수) ---------- */
   const lum = (hex) => { const n = parseInt(hex.slice(1), 16); return (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255; };
   const mix = (hex, to, a) => { const n = parseInt(hex.slice(1), 16), m = parseInt(to.slice(1), 16); const f = (s) => Math.round(((n >> s) & 255) * (1 - a) + ((m >> s) & 255) * a); return "rgb(" + f(16) + "," + f(8) + "," + f(0) + ")"; };
+  const hueShift = (hex, deg) => {
+    const n = parseInt(hex.slice(1), 16); let r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+    const mx = Math.max(r, g, b), mn = Math.min(r, g, b), l = (mx + mn) / 2, d = mx - mn;
+    let hh = 0, ss = 0;
+    if (d) { ss = d / (1 - Math.abs(2 * l - 1)); hh = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; hh *= 60; }
+    hh = (hh + deg + 360) % 360;
+    const c = (1 - Math.abs(2 * l - 1)) * ss, x = c * (1 - Math.abs((hh / 60) % 2 - 1)), m = l - c / 2;
+    const [r1, g1, b1] = hh < 60 ? [c, x, 0] : hh < 120 ? [x, c, 0] : hh < 180 ? [0, c, x] : hh < 240 ? [0, x, c] : hh < 300 ? [x, 0, c] : [c, 0, x];
+    return "rgb(" + Math.round((r1 + m) * 255) + "," + Math.round((g1 + m) * 255) + "," + Math.round((b1 + m) * 255) + ")";
+  };
   const heart = (g, x, y, s) => { g.beginPath(); g.moveTo(x, y + s * 0.35); g.bezierCurveTo(x - s, y - s * 0.3, x - s * 0.5, y - s * 0.95, x, y - s * 0.4); g.bezierCurveTo(x + s * 0.5, y - s * 0.95, x + s, y - s * 0.3, x, y + s * 0.35); g.fill(); };
   const star = (g, x, y, r) => { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; i ? g.lineTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr) : g.moveTo(x + Math.cos(a) * rr, y + Math.sin(a) * rr); } g.closePath(); g.fill(); };
   function draw(c, s, text) {
@@ -48,13 +58,47 @@ export function init(ctx) {
     g.clearRect(0, 0, W, H);
     const light = lum(s.bc) > 0.55, deco = mix(s.bc, light ? "#000000" : "#ffffff", 0.22), deco2 = mix(s.bc, "#ffffff", 0.55);
     g.fillStyle = s.bc; g.fillRect(0, 0, W, H);
-    const u = H / 100;
-    if (s.bg === 1) { g.fillStyle = deco; for (let x = -H; x < W + H; x += 36 * u) { g.save(); g.translate(x, 0); g.transform(1, 0, -0.35, 1, 0, 0); g.fillRect(0, 0, 14 * u, H); g.restore(); } }
-    else if (s.bg === 2) { g.fillStyle = deco; for (let y = 12 * u, r = 0; y < H + 10; y += 24 * u, r++) for (let x = (r % 2 ? 22 : 8) * u; x < W; x += 30 * u) { g.beginPath(); g.arc(x, y, 6 * u, 0, 7); g.fill(); } }
-    else if (s.bg === 3) { g.fillStyle = deco2; for (let i = 0; i < 16; i++) star(g, ((i * 97) % 211) / 211 * W, ((i * 53 + 17) % 101) / 101 * H, (4 + (i % 3) * 2) * u); }
-    else if (s.bg === 4) { g.fillStyle = deco2; for (let x = 10 * u; x < W; x += 30 * u) { heart(g, x, 11 * u, 9 * u); heart(g, x + 15 * u, H - 11 * u, 9 * u); } }
-    else if (s.bg === 5) { const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, mix(s.bc, "#ffffff", 0.45)); gr.addColorStop(0.5, s.bc); gr.addColorStop(1, mix(s.bc, light ? "#000000" : "#ffffff", 0.3)); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.fillStyle = "rgba(255,255,255,.85)"; for (let i = 0; i < 9; i++) star(g, ((i * 131) % 197) / 197 * W, ((i * 71 + 9) % 89) / 89 * H, (2.5 + (i % 3)) * u); }
-    g.strokeStyle = deco; g.lineWidth = 4 * u; g.strokeRect(2 * u, 2 * u, W - 4 * u, H - 4 * u);
+    const u = H / 100, sp = (i, n) => ((i * 97 + 31) % 211) / 211 * n;      /* 흩어진 무늬 자리 (늘 같은 자리) */
+    let frame = true;
+    if (s.bg === 1) { g.fillStyle = deco2; for (let i = 0; i < 16; i++) star(g, sp(i, W), ((i * 53 + 17) % 101) / 101 * H, (4 + (i % 3) * 2) * u); }
+    else if (s.bg === 2) { g.fillStyle = deco2; for (let x = 10 * u; x < W; x += 30 * u) { heart(g, x, 11 * u, 9 * u); heart(g, x + 15 * u, H - 11 * u, 9 * u); } }
+    else if (s.bg === 3) { const gr = g.createLinearGradient(0, 0, W, H); gr.addColorStop(0, mix(s.bc, "#ffffff", 0.45)); gr.addColorStop(0.5, s.bc); gr.addColorStop(1, mix(s.bc, light ? "#000000" : "#ffffff", 0.3)); g.fillStyle = gr; g.fillRect(0, 0, W, H); g.fillStyle = "rgba(255,255,255,.85)"; for (let i = 0; i < 9; i++) star(g, ((i * 131) % 197) / 197 * W, ((i * 71 + 9) % 89) / 89 * H, (2.5 + (i % 3)) * u); }
+    else if (s.bg === 4) { const gr = g.createLinearGradient(0, 0, W * 0.8, H); gr.addColorStop(0, hueShift(s.bc, -45)); gr.addColorStop(1, hueShift(s.bc, 45)); g.fillStyle = gr; g.fillRect(0, 0, W, H); }
+    else if (s.bg === 5) {                                                   /* 구름 */
+      const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, s.bc); gr.addColorStop(1, mix(s.bc, "#ffffff", 0.6)); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      g.fillStyle = "rgba(255,255,255,.93)";
+      const cl = (x, y, r) => { for (const [a, b2, k] of [[0, 0, 1], [-0.9, 0.3, 0.7], [0.9, 0.3, 0.75], [0.4, -0.4, 0.7]]) { g.beginPath(); g.arc(x + a * r, y + b2 * r, k * r, 0, 7); g.fill(); } };
+      cl(W * 0.14, H * 0.8, 11 * u); cl(W * 0.88, H * 0.22, 9 * u); cl(W * 0.55, H * 0.9, 8 * u); cl(W * 0.3, H * 0.15, 7 * u); cl(W * 0.8, H * 0.8, 7 * u);
+    }
+    else if (s.bg === 6) {                                                   /* 음표 */
+      g.fillStyle = mix(s.bc, "#ffffff", 0.5); g.fillRect(0, 0, W, H);
+      g.fillStyle = deco; g.font = `bold ${24 * u}px sans-serif`; g.textAlign = "center"; g.textBaseline = "middle";
+      [[0.07, 0.25, "♪"], [0.93, 0.75, "♫"], [0.9, 0.2, "♪"], [0.1, 0.78, "♫"], [0.5, 0.1, "♪"], [0.5, 0.9, "♫"]].forEach(([fx, fy, t]) => g.fillText(t, W * fx, H * fy));
+    }
+    else if (s.bg === 7) {                                                   /* 밤하늘 */
+      const gr = g.createLinearGradient(0, 0, 0, H); gr.addColorStop(0, mix(s.bc, "#000000", 0.82)); gr.addColorStop(1, mix(s.bc, "#000000", 0.55)); g.fillStyle = gr; g.fillRect(0, 0, W, H);
+      g.fillStyle = "#ffffff"; for (let i = 0; i < 28; i++) { g.globalAlpha = 0.45 + (i % 3) * 0.2; g.beginPath(); g.arc(sp(i, W), ((i * 47 + 13) % 97) / 97 * H, (0.7 + (i % 3) * 0.6) * u, 0, 7); g.fill(); }
+      g.globalAlpha = 1; g.fillStyle = "#ffe9a3"; g.beginPath(); g.arc(W * 0.9, H * 0.22, 11 * u, 0, 7); g.fill();
+      g.fillStyle = mix(s.bc, "#000000", 0.78); g.beginPath(); g.arc(W * 0.9 + 4.5 * u, H * 0.22 - 3 * u, 9.5 * u, 0, 7); g.fill();
+    }
+    else if (s.bg === 8) {                                                   /* 이중 테두리 */
+      frame = false; g.fillStyle = mix(s.bc, "#ffffff", 0.45); g.fillRect(0, 0, W, H);
+      g.strokeStyle = s.bc; g.lineWidth = 7 * u; g.strokeRect(4 * u, 4 * u, W - 8 * u, H - 8 * u);
+      g.strokeStyle = "#ffffff"; g.lineWidth = 3 * u; g.strokeRect(10 * u, 10 * u, W - 20 * u, H - 20 * u);
+      g.setLineDash([2 * u, 5 * u]); g.lineWidth = 2 * u; g.strokeStyle = s.bc; g.strokeRect(15 * u, 15 * u, W - 30 * u, H - 30 * u); g.setLineDash([]);
+    }
+    else if (s.bg === 9) {                                                   /* 불꽃놀이 */
+      g.fillStyle = mix(s.bc, "#000000", 0.85); g.fillRect(0, 0, W, H);
+      const fw = (x, y, col, r) => { g.strokeStyle = col; g.lineWidth = 2.4 * u; g.lineCap = "round"; for (let i = 0; i < 14; i++) { const a = i * Math.PI * 2 / 14; g.beginPath(); g.moveTo(x + Math.cos(a) * r * 0.35, y + Math.sin(a) * r * 0.35); g.lineTo(x + Math.cos(a) * r, y + Math.sin(a) * r); g.stroke(); } };
+      fw(W * 0.14, H * 0.32, mix(s.bc, "#ffffff", 0.4), 17 * u); fw(W * 0.86, H * 0.3, "#ffd166", 17 * u); fw(W * 0.5, H * 0.86, "#8be9ff", 15 * u);
+    }
+    else if (s.bg === 10) {                                                  /* 클로버 */
+      g.fillStyle = mix(s.bc, "#ffffff", 0.55); g.fillRect(0, 0, W, H);
+      g.fillStyle = deco;
+      const cv = (x, y, r) => { for (const [a, b2] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) { g.beginPath(); g.arc(x + a * r * 0.55, y + b2 * r * 0.55, r * 0.55, 0, 7); g.fill(); } };
+      cv(W * 0.09, H * 0.25, 11 * u); cv(W * 0.92, H * 0.78, 12 * u); cv(W * 0.88, H * 0.2, 8 * u); cv(W * 0.11, H * 0.8, 9 * u); cv(W * 0.5, H * 0.1, 7 * u); cv(W * 0.5, H * 0.9, 7 * u);
+    }
+    if (frame) { g.strokeStyle = deco; g.lineWidth = 4 * u; g.strokeRect(2 * u, 2 * u, W - 4 * u, H - 4 * u); }
     /* 글자: 크기 1~5, 판보다 길면 알아서 줄여요 */
     const str = text == null ? s.t : text;
     let px = (34 + s.sz * 11) * u;
