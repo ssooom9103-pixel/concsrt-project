@@ -78,7 +78,7 @@ export function init(ctx) {
     }
     return t;
   };
-  const BW = 1.2, BH = 0.6, BY = 0.98, BZ = -0.58;      /* 판 가로·세로, 높이(몸통 앞쪽), 앞으로 나온 거리 */
+  const BW = 1.2, BH = 0.6, BY = 0.7, BZ = -0.54;      /* 판 가로·세로, 높이(몸통 앞쪽), 앞으로 나온 거리 */
   const boardG = new THREE.PlaneGeometry(BW, BH);
   function build(g, str, s) {
     drop(g);
@@ -99,8 +99,8 @@ export function init(ctx) {
     if (!s) { if (u.slKey) drop(g); return; }
     if (u.slKey !== str) build(g, str, s);
     const sw = Math.sin(T * 3 + (g.id || 0)) * 0.03;                        /* 앞으로 나란히, 손으로 판 양쪽을 잡고 살짝 흔들어요 */
-    u.armL.position.set(-0.5, 0.98, -0.2); u.armR.position.set(0.5, 0.98, -0.2);
-    u.armL.rotation.set(Math.PI * 0.5, 0, 0.12); u.armR.rotation.set(Math.PI * 0.5, 0, -0.12);
+    u.armL.position.set(-0.5, 0.95, -0.15); u.armR.position.set(0.5, 0.95, -0.15);
+    u.armL.rotation.set(Math.PI * 0.38, 0, 0.12); u.armR.rotation.set(Math.PI * 0.38, 0, -0.12);
     u.slGrp.rotation.z = sw;
   };
 
