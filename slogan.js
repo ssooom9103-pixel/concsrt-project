@@ -10,7 +10,7 @@
 const STORE_KEY = "slogan_v1";                 /* 회원은 이 이름으로 폰/계정에 저장돼요 (script.js ACCT_KEYS 와 같아야 해요) */
 const TEXT_MAX = 12;                            /* 글자 수 (한 줄) */
 const DESIGNS = ["단색", "줄무늬", "물방울", "별", "하트", "반짝"];
-const DEFAULT_SLOGAN = { t: "루시 사랑해요", bg: 5, bc: "#ff8ab5", tc: "#ffffff", sz: 3 };
+const DEFAULT_SLOGAN = { t: "루시", bg: 5, bc: "#ff8ab5", tc: "#ffffff", sz: 3 };
 const TB_BOTTOM = 12;                           /* 툴바가 화면 아래에서 떨어진 거리(px) — 다른 버튼과 겹치면 여기를 바꾸세요 */
 
 const hexOk = (s, d) => (typeof s === "string" && /^#[0-9a-fA-F]{6}$/.test(s) ? s.toLowerCase() : d);
@@ -73,28 +73,24 @@ export function init(ctx) {
     let t = texCache.get(str);
     if (!t) {
       if (texCache.size > 60) { const k = texCache.keys().next().value; texCache.get(k).dispose(); texCache.delete(k); }
-      const c = document.createElement("canvas"); c.width = 640; c.height = 180; draw(c, s);
+      const c = document.createElement("canvas"); c.width = 480; c.height = 240; draw(c, s);
       t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; texCache.set(str, t);
     }
     return t;
   };
-  const BW = 1.6, BH = 0.45, BY = 2.25;
-  const stickM = new THREE.MeshBasicMaterial({ color: 0xc79a62 });
-  const stickG = new THREE.BoxGeometry(0.06, 0.7, 0.06), boardG = new THREE.PlaneGeometry(BW, BH);
+  const BW = 1.2, BH = 0.6, BY = 0.98, BZ = -0.58;      /* 판 가로·세로, 높이(몸통 앞쪽), 앞으로 나온 거리 */
+  const boardG = new THREE.PlaneGeometry(BW, BH);
   function build(g, str, s) {
     drop(g);
     const grp = new THREE.Group(), tex = texFor(str, s), bm = new THREE.MeshBasicMaterial({ map: tex });
-    const front = new THREE.Mesh(boardG, bm); front.rotation.y = Math.PI; front.position.set(0, BY, -0.04);   /* 캐릭터 앞쪽은 -z */
-    const back = new THREE.Mesh(boardG, bm); back.position.set(0, BY, 0.04);
+    const front = new THREE.Mesh(boardG, bm); front.rotation.y = Math.PI; front.position.set(0, BY, BZ - 0.02);   /* 캐릭터 앞쪽은 -z */
+    const back = new THREE.Mesh(boardG, bm); back.position.set(0, BY, BZ + 0.02);
     grp.add(front, back);
-    for (const sx of [-1, 1]) { const st = new THREE.Mesh(stickG, stickM); st.position.set(sx * 0.56, 1.64, 0); grp.add(st); }
     g.add(grp); g.userData.slKey = str; g.userData.slGrp = grp; g.userData.slMat = bm;
-    const sp = g.children.find((c) => c.isSprite); if (sp) { g.userData.slLabelY = sp.position.y; sp.position.y = 3.1; }   /* 이름표는 판 위로 */
   }
   function drop(g) {
     const u = g.userData;
     if (u.slGrp) { g.remove(u.slGrp); if (u.slMat) u.slMat.dispose(); u.slGrp = null; u.slMat = null; }
-    if (u.slLabelY != null) { const sp = g.children.find((c) => c.isSprite); if (sp) sp.position.y = u.slLabelY; u.slLabelY = null; }
     u.slKey = "";
   }
   SLG.apply = (g, str, T) => {
@@ -102,20 +98,20 @@ export function init(ctx) {
     const u = g.userData, s = str ? decode(str) : null;
     if (!s) { if (u.slKey) drop(g); return; }
     if (u.slKey !== str) build(g, str, s);
-    const sw = Math.sin(T * 3 + (g.id || 0)) * 0.05;                        /* 팔을 들고 살짝 흔들어요 */
-    u.armL.position.set(-0.56, 0.95, 0); u.armR.position.set(0.56, 0.95, 0);
-    u.armL.rotation.set(Math.PI * 0.97, 0, -0.04 + sw); u.armR.rotation.set(Math.PI * 0.97, 0, 0.04 + sw);
-    u.slGrp.rotation.z = sw * 0.5;
+    const sw = Math.sin(T * 3 + (g.id || 0)) * 0.03;                        /* 앞으로 나란히, 손으로 판 양쪽을 잡고 살짝 흔들어요 */
+    u.armL.position.set(-0.5, 0.98, -0.2); u.armR.position.set(0.5, 0.98, -0.2);
+    u.armL.rotation.set(Math.PI * 0.5, 0, 0.12); u.armR.rotation.set(Math.PI * 0.5, 0, -0.12);
+    u.slGrp.rotation.z = sw;
   };
 
   /* ---------- 하단 툴바 ---------- */
   /* 칸을 늘리려면 { key:"2", name:"응원봉", ... } 처럼 한 줄 추가 */
   const SLOTS = [{ key: "1", name: "슬로건" }];
   const bar = el("div", `position:fixed;left:50%;bottom:calc(${TB_BOTTOM}px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);z-index:44;display:none;gap:8px;align-items:flex-end;padding:6px;border-radius:16px;background:rgba(20,20,28,.55);touch-action:manipulation;user-select:none;-webkit-user-select:none;`);
-  const slot = el("button", "position:relative;width:74px;height:58px;border:3px solid rgba(255,255,255,.55);border-radius:12px;background:rgba(0,0,0,.35);padding:0;overflow:visible;");
+  const slot = el("button", "position:relative;width:78px;height:58px;border:3px solid rgba(255,255,255,.55);border-radius:12px;background:rgba(0,0,0,.35);padding:0;overflow:visible;");
   slot.type = "button"; slot.setAttribute("aria-label", "슬로건 들기/내리기");
-  const thumb = el("canvas", "width:62px;height:34px;display:block;margin:7px auto 0;border-radius:5px;");
-  thumb.width = 248; thumb.height = 136;
+  const thumb = el("canvas", "width:56px;height:28px;display:block;margin:9px auto 0;border-radius:5px;");
+  thumb.width = 224; thumb.height = 112;
   const num = el("span", "position:absolute;left:4px;top:1px;font:800 11px sans-serif;color:#fff;text-shadow:0 1px 2px #000;", SLOTS[0].key);
   const nm = el("span", "position:absolute;left:0;right:0;bottom:1px;font:700 10px sans-serif;color:#fff;text-shadow:0 1px 2px #000;", SLOTS[0].name);
   const edit = el("button", "position:absolute;right:-9px;top:-11px;width:26px;height:26px;border-radius:50%;border:2px solid #fff;background:#4d96ff;color:#fff;font:700 13px sans-serif;padding:0;line-height:1;", "✏");
@@ -145,12 +141,12 @@ export function init(ctx) {
   /* ---------- 꾸미기 창 ---------- */
   function openEditor() {
     const work = clean(mine);
-    const ov = el("div", "position:fixed;inset:0;z-index:520;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-family:sans-serif;padding:10px;box-sizing:border-box;");
+    const ov = el("div", "position:fixed;inset:0;z-index:480;background:rgba(0,0,0,.55);display:flex;align-items:center;justify-content:center;font-family:sans-serif;padding:10px;box-sizing:border-box;");
     const box = el("div", "width:min(380px,100%);max-height:94vh;overflow:auto;background:#fff;border-radius:18px;padding:16px;box-sizing:border-box;box-shadow:0 10px 40px rgba(0,0,0,.5);color:#222;");
     ov.appendChild(box);
     box.appendChild(el("div", "text-align:center;font:800 17px sans-serif;margin-bottom:10px;", "🪧 슬로건 꾸미기"));
-    const pv = el("canvas", "display:block;width:100%;aspect-ratio:640/180;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.25);margin-bottom:12px;background:#eee;");
-    pv.width = 640; pv.height = 180; box.appendChild(pv);
+    const pv = el("canvas", "display:block;width:62%;aspect-ratio:2/1;margin:0 auto 12px;border-radius:10px;box-shadow:0 2px 8px rgba(0,0,0,.25);background:#eee;");
+    pv.width = 480; pv.height = 240; box.appendChild(pv);
     const lab = (t) => el("div", "font:700 12.5px sans-serif;color:#445;margin:10px 2px 5px;", t);
     const redraw = () => { draw(pv, work); };
 
