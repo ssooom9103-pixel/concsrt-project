@@ -531,6 +531,7 @@ function animateAvatar(g, t, speed, emote, et, run) {
   u.armL.position.set(-ARM_X, ARM_Y, 0); u.armR.position.set(ARM_X, ARM_Y, 0);
   u.armL.rotation.set(0, 0, -0.45); u.armR.rotation.set(0, 0, 0.45);   /* 팔은 살짝 바깥으로 */
   u.legL.rotation.x = 0; u.legR.rotation.x = 0;
+  if (u.sit) { u.legL.rotation.x = u.legR.rotation.x = Math.PI * 0.5; }        /* 앉기: 다리를 앞으로 */
   const ep = (serverNow() - et) / 1000;
   if (emote && EMOTE_DUR[emote] && ep >= 0 && ep < EMOTE_DUR[emote]) {
     if (emote === "clap") {
@@ -544,6 +545,11 @@ function animateAvatar(g, t, speed, emote, et, run) {
       u.armL.rotation.x = u.armR.rotation.x = Math.PI * 0.95 + Math.sin(ep * 12) * 0.2;
       u.rig.position.y = Math.abs(Math.sin(ep * 8)) * 0.25;
     }
+    return;
+  }
+  if (u.sit) {                                                   /* 앉아 있는 모양: 손은 무릎 위, 숨쉬듯 살짝 움직여요 */
+    u.armL.rotation.set(Math.PI * 0.32, 0, -0.2); u.armR.rotation.set(Math.PI * 0.32, 0, 0.2);
+    u.rig.rotation.z = Math.sin(t * 1.3) * 0.015;
     return;
   }
   const amp = Math.min(1, speed / 0.1) * (run ? 0.9 : 0.6);
@@ -808,6 +814,7 @@ function openColorPicker(title, start, onLive, previewEl) {
 const me = { x: 0, y: 0, z: 88, vy: 0, ry: 0, speed: 0, onGround: true };
 let yaw = 0, pitch = 0, firstPerson = false, running = false;
 let myName = "", myEm = "", myEt = 0;
+let sitting = null, sitPrevFP = false;            /* 앉아 있는 의자(없으면 null), 앉기 전 시점 */
 let mySl = "";                                    /* 내가 들고 있는 슬로건 (짧은 글, 안 들면 빈 글) */
 const SLG = { apply: null };                      /* slogan.js 가 채워 줘요 */
 const JUMP_POWER = 0.15, GRAV = 0.01;
@@ -871,7 +878,7 @@ let jx = 0, jy = 0, joyId = null;
   document.addEventListener("visibilitychange", () => { id = null; });
 }
 /* 버튼 */
-$("jumpBtn").addEventListener("pointerdown", (e) => { e.preventDefault(); if (me.onGround) { me.vy = JUMP_POWER; me.onGround = false; } });
+$("jumpBtn").addEventListener("pointerdown", (e) => { e.preventDefault(); if (sitting) { standUp(); return; } if (me.onGround) { me.vy = JUMP_POWER; me.onGround = false; } });
 $("viewBtn").addEventListener("click", () => {
   firstPerson = !firstPerson;
   $("viewBtn").textContent = firstPerson ? "1인칭" : "3인칭";
@@ -977,7 +984,7 @@ function applyPlayers(v) {
       if (r) scene.remove(r.g);
       r = remotes[id] = spawnRemote(d, id);
     }
-    Object.assign(r, { tx: d.x || 0, ty: d.y || 0, tz: d.z || 0, try_: d.ry || 0, em: d.em || "", sl: typeof d.sl === "string" ? d.sl : "", et: d.et || 0, t: d.t || serverNow() });
+    Object.assign(r, { tx: d.x || 0, ty: d.y || 0, tz: d.z || 0, try_: d.ry || 0, em: d.em || "", sl: typeof d.sl === "string" ? d.sl : "", sit: d.sit ? 1 : 0, et: d.et || 0, t: d.t || serverNow() });
   }
 }
 ready.then(() => {
@@ -989,13 +996,14 @@ function sendState(force) {
   if (!inGame || !myRef) return;
   const n = performance.now();
   if (!force && n - lastSend < 200) return;
-  const key = [me.x.toFixed(2), me.y.toFixed(2), me.z.toFixed(2), me.ry.toFixed(2), myEm, myEt, mySl].join();
+  const key = [me.x.toFixed(2), me.y.toFixed(2), me.z.toFixed(2), me.ry.toFixed(2), myEm, myEt, mySl, sitting ? 1 : 0].join();
   if (!force && key === lastSent && n - lastForce < 5000) return;
   lastSend = n; lastSent = key; if (n - lastForce >= 5000) lastForce = n;
   set(myRef, {
     name: myName, c: cust.shirt, hc: cust.hair, f: cust.face, h: cust.hs, b: cust.blush ? 1 : 0,
     x: me.x, y: me.y, z: me.z, ry: me.ry, em: myEm, et: myEt, t: serverTimestamp(),
-    ...(mySl ? { sl: mySl } : {})                       /* 슬로건을 들었을 때만 보내요 */
+    ...(mySl ? { sl: mySl } : {}),
+    ...(sitting ? { sit: 1 } : {})                       /* 슬로건을 들었을 때만 보내요 */
   }).catch((e) => { console.log("저장 실패", e); });
 }
 function leave() { if (myRef) { try { remove(myRef); } catch (e) {} } }
@@ -1749,6 +1757,33 @@ let doorAmt = 0, lastDoorHint = 0;
 const actBtn = mk("button", "position:fixed;left:50%;bottom:235px;transform:translateX(-50%);z-index:45;display:none;border:0;border-radius:22px;background:#4d96ff;color:#fff;font:700 17px sans-serif;padding:13px 22px;box-shadow:0 3px 10px rgba(0,0,0,.4);");
 actBtn.type = "button";
 document.body.appendChild(actBtn);
+/* ---- 의자에 앉기 / 일어나기 ---- */
+function seatTaken(sp) { for (const id of Object.keys(lastPlayers)) { const d = lastPlayers[id]; if (id !== myId && d && d.sit && Math.hypot((d.x || 0) - sp.x, (d.z || 0) - sp.z) < 0.5) return true; } return false; }
+function nearSeat() {
+  const list = STAGE.seatSpots; if (!list) return null;
+  let best = null, bd = 1.5;
+  for (const sp of list) { const dd = Math.hypot(me.x - sp.x, me.z - sp.z); if (dd < bd && Math.abs(me.y - sp.h) < 0.9 && !seatTaken(sp)) { bd = dd; best = sp; } }
+  return best;
+}
+function sitDown(sp) {
+  if (sitting) return;
+  sitting = sp; me.x = sp.x; me.z = sp.z; me.y = sp.h + 0.23; me.ry = sp.yaw; me.vy = 0; me.speed = 0;
+  sitPrevFP = firstPerson; firstPerson = false; $("viewBtn").textContent = "3인칭";   /* 앉으면 3인칭으로 */
+  yaw = sp.yaw; pitch = Math.min(pitch, 0.25);
+  sendState(true);
+}
+function standUp() {
+  if (!sitting) return;
+  const sp = sitting, fx = -Math.sin(sp.yaw), fz = -Math.cos(sp.yaw);
+  sitting = null;
+  for (const [dx, dz] of [[fx * 0.9, fz * 0.9], [-fz * 0.9, fx * 0.9], [fz * 0.9, -fx * 0.9], [0, 0]]) {   /* 의자 앞 → 옆 → 제자리 */
+    const nx = sp.x + dx, nz = sp.z + dz;
+    if (!blocked(nx, nz)) { me.x = nx; me.z = nz; break; }
+  }
+  me.y = heightAt(me.x, me.z); me.vy = 0;
+  firstPerson = sitPrevFP; $("viewBtn").textContent = firstPerson ? "1인칭" : "3인칭";   /* 원래 시점으로 */
+  sendState(true);
+}
 let actFn = null;
 actBtn.addEventListener("click", () => { if (actFn) actFn(); });
 setInterval(() => {
@@ -1766,6 +1801,10 @@ setInterval(() => {
         lastDoorHint = Date.now(); toast("티켓 확인기에서 티켓을 확인해 주세요");
       }
     }
+  }
+  if (!fn && inGame && !phoneOpen) {
+    if (sitting) { label = "🧍 일어나기"; fn = standUp; }
+    else { const sp = nearSeat(); if (sp) { label = "💺 앉기"; fn = () => sitDown(sp); } }
   }
   if (!fn && inGame && !phoneOpen) {
     for (const f of EXT.actions) { try { const r = f(); if (r) { label = r.label; fn = r.fn; break; } } catch (e) {} }
@@ -1827,6 +1866,7 @@ $("exitBtn").addEventListener("click", () => {
   try { if (inGame && Object.keys(lastPlayers || {}).filter((k) => k !== myId).length === 0 && curNow && !videoOff) set(ref(db, `rooms/${ROOM}/video/pa`), serverNow()).catch(() => {}); } catch (e) {}
   try { for (const it of pendingQueue()) if (it.u === myId) remove(ref(db, `rooms/${ROOM}/queue/${it.key}`)).catch(() => {}); } catch (e) {}   /* 나가면 내가 예약해 둔 대기 곡은 지워요 */
   vsync.reset(); syncHold = false;                                 /* 다시 들어오면 영상을 새로 불러와요 */
+  if (sitting) { sitting = null; firstPerson = sitPrevFP; }
   inGame = false; mySl = "";
   setCtl(false);
   try { yt && yt.pauseVideo(); } catch (e) {}
@@ -1913,20 +1953,24 @@ function animate() {
     const ml = Math.hypot(mx, mz);
     if (ml > 1) { mx /= ml; mz /= ml; }
     mx *= sp * k; mz *= sp * k;
+    if (sitting && (Math.hypot(jx, jy) > 0.35)) standUp();        /* 조이스틱을 움직이면 일어나요 */
+    if (sitting) { mx = mz = 0; }
     const ox = me.x, oz = me.z;
     const nx = me.x + mx, nz = me.z + mz;
     if (!blocked(nx, me.z) && heightAt(nx, me.z) <= me.y + STEP_UP) me.x = nx;
     if (!blocked(me.x, nz) && heightAt(me.x, nz) <= me.y + STEP_UP) me.z = nz;
-    if (ml > 0.05) me.ry = Math.atan2(-mx, -mz);
+    if (sitting) { me.x = sitting.x; me.z = sitting.z; me.ry = sitting.yaw; me.vy = 0; }
+    else if (ml > 0.05) me.ry = Math.atan2(-mx, -mz);
     me.speed = Math.hypot(me.x - ox, me.z - oz) / Math.max(k, 0.001);
 
     me.vy -= GRAV * k; me.y += me.vy * k;
-    const gh = heightAt(me.x, me.z);
+    const gh = sitting ? sitting.h + 0.23 : heightAt(me.x, me.z);
     if (me.y <= gh) { me.y = gh; me.vy = 0; me.onGround = true; } else me.onGround = false;
 
     const g = avatar.g;
     g.position.set(me.x, me.y, me.z); g.rotation.y = me.ry; g.visible = !firstPerson;
     const em = myEm && (serverNow() - myEt) / 1000 < (EMOTE_DUR[myEm] || 0) ? myEm : "";
+    g.userData.sit = !!sitting;
     animateAvatar(g, T, me.speed, em, myEt, running);
     if (SLG.apply) SLG.apply(g, mySl, T);
 
@@ -1950,7 +1994,8 @@ function animate() {
       const spd = Math.hypot(r.g.position.x - px, r.g.position.z - pz) / Math.max(k, 0.001);
       r.speed += (spd - r.speed) * 0.3;
       r.g.visible = serverNow() - r.t < 30000;   // 30초 넘게 신호 없으면 숨김
-      animateAvatar(r.g, T, r.speed, r.em, r.et, r.speed > 0.15);
+      r.g.userData.sit = !!r.sit;
+      animateAvatar(r.g, T, r.speed, r.em, r.et, r.speed > 0.15 && !r.sit);
       if (SLG.apply) SLG.apply(r.g, r.sl, T);
     }
   } else {
